@@ -229,3 +229,5 @@ data/
 runs/
 *.pt
 *.onnx
+models/
+experiments/**/weights/
