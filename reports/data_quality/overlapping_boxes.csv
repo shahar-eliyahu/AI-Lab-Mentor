@@ -1,0 +1,11 @@
+split,file_stem,line_a,line_b,class_a,class_b,iou,same_class
+train,IMG_20240306_115904_jpg.rf.2d6be427e61479d544bbb357eed46e33,1,6,Arduino-Mega,Arduino-Mega,0.967,True
+train,IMG_20240220_132854_jpg.rf.b314375ae5ca4aa711a1e12b9ece008e,1,5,Push-Switch,Push-Switch,0.777,True
+valid,IMG20240309113221_jpg.rf.8a4ecd2077b574b0577449514fd07bff,2,7,IC-Base-28-Pin,Bridge-Rectifier,0.641,False
+valid,IMG_20240306_120801_jpg.rf.9dcec9b59efd47f128a78ea71a1b1fcc,3,4,Raindrops-Module,Breadboard,0.598,False
+train,IMG_20240303_111339_jpg.rf.905065d80bbf07669243381707d878da,3,4,3-3-Volt-Battery,FT-232-USB-Serial-Module,0.571,False
+train,IMG_20240309_114746_jpg.rf.31898ecf0767fb0d9ec8e6fe6c705a1a,4,9,Water-Sensor,Bridge-Rectifier,0.557,False
+test,IMG_20240306_120807_jpg.rf.6755adc5c4cdcd00b758af6cad5a033c,2,3,Raindrops-Module,Breadboard,0.549,False
+train,IMG_20240306_120824_jpg.rf.0860fa4de8109757c999abdcf9b2896b,1,2,3-3-Volt-Battery,ESP32-CAM,0.534,False
+train,IMG20240309112846_jpg.rf.f5c297484ac2c0223d076ac1d3c0f54f,1,2,Bridge-Rectifier,IC-Base-28-Pin,0.509,False
+valid,IMG20240303110616_jpg.rf.6ba67979289866d67dcd5b515af601ac,1,2,Raindrops-Module,3-3-Volt-Battery,0.509,False

@@ -1,0 +1,8 @@
+ID,Finding,Affected,Severity,Recommendation,Status
+DQ-01,Images without a metadata record (all taken on 2024-11-18),50 images,Low,Keep the images; their image and label files are valid,Investigated
+DQ-02,DATA_TYPE differs from the image folder,600 images,Low,Ignore DATA_TYPE and use the folders; the rest of the metadata is reliable,Investigated
+DQ-04,"Leading, trailing, or repeated spaces in BACKGROUND, DEVICE_NAME, and OBJECT_NAME",89 records,Low,Strip spaces in the cleaned metadata,Investigated
+DQ-06,Missing FilmCapacitor quantity; the labels show 1,2 records,Low,Take the quantity from the labels,Resolved
+DQ-07,"Misspelled component names in OBJECT_NAME, plus 2 records with internal errors",340 records,Low,Correct the names in the cleaned metadata,Investigated
+DQ-08,Metadata lists different classes or quantities than the labels,20 records,Low,Use the labels as the source of truth,Investigated
+DQ-09,"Duplicate box on the same object (Arduino-Mega, Push-Switch)",2 boxes,Medium,Remove the duplicate boxes in the cleaning stage,Verified

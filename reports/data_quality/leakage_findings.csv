@@ -1,0 +1,3 @@
+ID,Finding,Affected,Severity,Recommendation,Status
+DQ-03,Classes missing from valid or test; 20 classes appear in only one capture session,16 classes,High,Choose a grouping strategy for the new split (see open decisions),Investigated
+DQ-05,Leakage: 9 of 12 timed sessions span several splits; 1 confirmed near-duplicate pair across splits,"1,346 images",High,Group-aware split; treat results on the current split as optimistic,Verified
