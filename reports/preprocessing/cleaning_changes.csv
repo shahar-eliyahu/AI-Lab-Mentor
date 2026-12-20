@@ -1,0 +1,125 @@
+finding,item,field,before,after,reason
+DQ-04,IMG_20240220_132422.jpg,OBJECT_NAME,'ICChip_1 PushSwitch_1 ServoMotor_1 ','ICChip_1 PushSwitch_1 ServoMotor_1',Removed extra spaces
+DQ-04,IMG_20240228_135734.jpg,OBJECT_NAME,'15VoltageBattery_1 ArduinoNano_1 IRSensor_1 NTCThermistor_1 ','15VoltageBattery_1 ArduinoNano_1 IRSensor_1 NTCThermistor_1',Removed extra spaces
+DQ-04,IMG_20240228_140312.jpg,OBJECT_NAME,'15VoltageBattery_1 Capacitor470mf_1 IGBT_1 IRSensor_1 Keypad_1 LowVoltageCeramicCapacitor_1 MOSFET_1 RockerSwitch_1 SoilMoistureSensor_1 ','15VoltageBattery_1 Capacitor470mf_1 IGBT_1 IRSensor_1 Keypad_1 LowVoltageCeramicCapacitor_1 MOSFET_1 RockerSwitch_1 SoilMoistureSensor_1',Removed extra spaces
+DQ-04,IMG_20240228_140644.jpg,OBJECT_NAME,'SoilMoistureSensor_1 ','SoilMoistureSensor_1',Removed extra spaces
+DQ-04,IMG_20240228_140654.jpg,OBJECT_NAME,'SoilMoistureSensor_1 ','SoilMoistureSensor_1',Removed extra spaces
+DQ-04,IMG_20240228_140818.jpg,OBJECT_NAME,'ArduinoNano_1 Capacitor10mf_1 NTCThermistor_1 ','ArduinoNano_1 Capacitor10mf_1 NTCThermistor_1',Removed extra spaces
+DQ-04,IMG_20240228_140829.jpg,OBJECT_NAME,'ArduinoNano_1 Capacitor10mf_1 IRSensor_1 NTCThermistor_1 ','ArduinoNano_1 Capacitor10mf_1 IRSensor_1 NTCThermistor_1',Removed extra spaces
+DQ-04,IMG_20240228_140936.jpg,OBJECT_NAME,'15VoltageBattery_1 NTCThermistor_1 RockerSwitch_1 ','15VoltageBattery_1 NTCThermistor_1 RockerSwitch_1',Removed extra spaces
+DQ-04,IMG_20240228_141431.jpg,OBJECT_NAME,'Capacitor10mf_1 IGBT_1 IRSensor_1 MOSFET_1 ','Capacitor10mf_1 IGBT_1 IRSensor_1 MOSFET_1',Removed extra spaces
+DQ-04,IMG_20240228_141518.jpg,OBJECT_NAME,'ArduinoNano_1 Capacitor10mf_1 LowVoltageCeramicCapacitor_1 PinHeader_1 TactSwitch_1 ','ArduinoNano_1 Capacitor10mf_1 LowVoltageCeramicCapacitor_1 PinHeader_1 TactSwitch_1',Removed extra spaces
+DQ-04,IMG20240228123131.jpg,OBJECT_NAME,'15VoltageBattery_1 ArduinoNano_1 IGBT_1 Keypad_1 NTCThermistor_1 PinHeader_1 RockerSwitch_1 TactSwitch_1 ','15VoltageBattery_1 ArduinoNano_1 IGBT_1 Keypad_1 NTCThermistor_1 PinHeader_1 RockerSwitch_1 TactSwitch_1',Removed extra spaces
+DQ-04,IMG20240228123455.jpg,OBJECT_NAME,'Capacitor470mf_1 FilmCapacitor IGBT_1 IRSensor_1 Keypad_1 NTCThermistor_1 PinHeader_1 SoilMoistureSensor_1 ','Capacitor470mf_1 FilmCapacitor IGBT_1 IRSensor_1 Keypad_1 NTCThermistor_1 PinHeader_1 SoilMoistureSensor_1',Removed extra spaces
+DQ-04,IMG20240228123522.jpg,OBJECT_NAME,'Capacitor470mf_1 FilmCapacitor IGBT_1 IRSensor_1 Keypad_1 NTCThermistor_1 PinHeader_1 SoilMoistureSensor_1 ','Capacitor470mf_1 FilmCapacitor IGBT_1 IRSensor_1 Keypad_1 NTCThermistor_1 PinHeader_1 SoilMoistureSensor_1',Removed extra spaces
+DQ-04,IMG20240228125428.jpg,OBJECT_NAME,' BJTTransistor_1 Capacitor10mf_1 Capacitor470mf_1 IGBT_1 IRSensor_1 SoilMoistureSensor_1 TactSwitch_1 ZenerDiode_1','BJTTransistor_1 Capacitor10mf_1 Capacitor470mf_1 IGBT_1 IRSensor_1 SoilMoistureSensor_1 TactSwitch_1 ZenerDiode_1',Removed extra spaces
+DQ-04,IMG20240228125647.jpg,OBJECT_NAME,' BJTTransistor_1 Capacitor10mf_1 Capacitor470mf_1 IRSensor_1 MOSFET_1 PinHeader_1 SoilMoistureSensor_1 TactSwitch_1 ZenerDiode_1','BJTTransistor_1 Capacitor10mf_1 Capacitor470mf_1 IRSensor_1 MOSFET_1 PinHeader_1 SoilMoistureSensor_1 TactSwitch_1 ZenerDiode_1',Removed extra spaces
+DQ-04,IMG20240228130425.jpg,OBJECT_NAME,'15VoltageBattery_1 BJTTransistor_1 Capacitor470mf_1 FuseBase_1 IGBT_1 Keypad_1 LowVoltageCeramicCapacitor_1 NTCThermistor_1 ','15VoltageBattery_1 BJTTransistor_1 Capacitor470mf_1 FuseBase_1 IGBT_1 Keypad_1 LowVoltageCeramicCapacitor_1 NTCThermistor_1',Removed extra spaces
+DQ-04,IMG20240228130635.jpg,OBJECT_NAME,'15VoltageBattery_1 BJTTransistor_1 Capacitor470mf_1 FuseBase_1 IGBT_1 Keypad_1 LowVoltageCeramicCapacitor_1 NTCThermistor_1 ','15VoltageBattery_1 BJTTransistor_1 Capacitor470mf_1 FuseBase_1 IGBT_1 Keypad_1 LowVoltageCeramicCapacitor_1 NTCThermistor_1',Removed extra spaces
+DQ-04,IMG20240228130819.jpg,OBJECT_NAME,'15VoltageBattery_1 BJTTransistor_1 Capacitor470mf_1 FuseBase_1 IGBT_1 Keypad_1 LowVoltageCeramicCapacitor_1 NTCThermistor_1 ','15VoltageBattery_1 BJTTransistor_1 Capacitor470mf_1 FuseBase_1 IGBT_1 Keypad_1 LowVoltageCeramicCapacitor_1 NTCThermistor_1',Removed extra spaces
+DQ-04,IMG20240228131006.jpg,OBJECT_NAME,'BJTTransistor_1 Capacitor470mf_1 FuseBase_1 IGBT_1 LowVoltageCeramicCapacitor_1 NTCThermistor_1 ','BJTTransistor_1 Capacitor470mf_1 FuseBase_1 IGBT_1 LowVoltageCeramicCapacitor_1 NTCThermistor_1',Removed extra spaces
+DQ-04,IMG20240228131243.jpg,OBJECT_NAME,'15VoltageBattery_1 BJTTransistor_1 Capacitor470mf_1 IGBT_1 Keypad_1 LowVoltageCeramicCapacitor_1 NTCThermistor_1 ','15VoltageBattery_1 BJTTransistor_1 Capacitor470mf_1 IGBT_1 Keypad_1 LowVoltageCeramicCapacitor_1 NTCThermistor_1',Removed extra spaces
+DQ-04,IMG20240228131259.jpg,OBJECT_NAME,'15VoltageBattery_1 BJTTransistor_1 Capacitor470mf_1 IGBT_1 Keypad_1 LowVoltageCeramicCapacitor_1 NTCThermistor_1 ','15VoltageBattery_1 BJTTransistor_1 Capacitor470mf_1 IGBT_1 Keypad_1 LowVoltageCeramicCapacitor_1 NTCThermistor_1',Removed extra spaces
+DQ-04,IMG20240228131317.jpg,OBJECT_NAME,'15VoltageBattery_1 BJTTransistor_1 Capacitor470mf_1 IGBT_1 Keypad_1 LowVoltageCeramicCapacitor_1 NTCThermistor_1 ','15VoltageBattery_1 BJTTransistor_1 Capacitor470mf_1 IGBT_1 Keypad_1 LowVoltageCeramicCapacitor_1 NTCThermistor_1',Removed extra spaces
+DQ-04,IMG20240228131414.jpg,OBJECT_NAME,'15VoltageBattery_1 BJTTransistor_1 Capacitor470mf_1 IGBT_1 Keypad_1 LowVoltageCeramicCapacitor_1 NTCThermistor_1 ','15VoltageBattery_1 BJTTransistor_1 Capacitor470mf_1 IGBT_1 Keypad_1 LowVoltageCeramicCapacitor_1 NTCThermistor_1',Removed extra spaces
+DQ-04,IMG20240228131420.jpg,OBJECT_NAME,'15VoltageBattery_1 BJTTransistor_1 Capacitor470mf_1 IGBT_1 Keypad_1 LowVoltageCeramicCapacitor_1 NTCThermistor_1 ','15VoltageBattery_1 BJTTransistor_1 Capacitor470mf_1 IGBT_1 Keypad_1 LowVoltageCeramicCapacitor_1 NTCThermistor_1',Removed extra spaces
+DQ-04,IMG20240228131843.jpg,OBJECT_NAME,'BJTTransistor_1 Capacitor10mf_1 IRSensor_1 LowVoltageCeramicCapacitor_1 NTCThermistor_1 PinHeader_1 RockerSwitch_1  TactSwitch_1 ZenerDiode_1','BJTTransistor_1 Capacitor10mf_1 IRSensor_1 LowVoltageCeramicCapacitor_1 NTCThermistor_1 PinHeader_1 RockerSwitch_1 TactSwitch_1 ZenerDiode_1',Removed extra spaces
+DQ-04,IMG20240228132345.jpg,OBJECT_NAME,'15VoltageBattery_1 BJTTransistor_1 Capacitor10mf_1 IRSensor_1 Keypad_1 RockerSwitch_1 SoilMoistureSensor_1 TactSwitch_1 ','15VoltageBattery_1 BJTTransistor_1 Capacitor10mf_1 IRSensor_1 Keypad_1 RockerSwitch_1 SoilMoistureSensor_1 TactSwitch_1',Removed extra spaces
+DQ-04,IMG20240228132533.jpg,OBJECT_NAME,'15VoltageBattery_1 BJTTransistor_1 Capacitor10mf_1 IRSensor_1 Keypad_1 RockerSwitch_1 SoilMoistureSensor_1 TactSwitch_1 ','15VoltageBattery_1 BJTTransistor_1 Capacitor10mf_1 IRSensor_1 Keypad_1 RockerSwitch_1 SoilMoistureSensor_1 TactSwitch_1',Removed extra spaces
+DQ-04,IMG20240228135335.jpg,OBJECT_NAME,'15VoltageBattery_1 ArduinoNano_1 BJTTransistor_1 Capacitor10mf_1 IRSensor_1 Keypad_1 LowVoltageCeramicCapacitor_1 SoilMoistureSensor_1 TactSwitch_1 ','15VoltageBattery_1 ArduinoNano_1 BJTTransistor_1 Capacitor10mf_1 IRSensor_1 Keypad_1 LowVoltageCeramicCapacitor_1 SoilMoistureSensor_1 TactSwitch_1',Removed extra spaces
+DQ-04,IMG20240228142135.jpg,OBJECT_NAME,' ArduinoNano_2 Capacitor10mf_1 Capacitor470mf_1 IRSensor_1 Keypad_1 RockerSwitch_1 ','ArduinoNano_2 Capacitor10mf_1 Capacitor470mf_1 IRSensor_1 Keypad_1 RockerSwitch_1',Removed extra spaces
+DQ-04,IMG_20240303_110106.jpg,OBJECT_NAME,' DCMotor_1  FT232USBSerialModule_1 ','DCMotor_1 FT232USBSerialModule_1',Removed extra spaces
+DQ-04,IMG_20240303_110113.jpg,OBJECT_NAME,' DCMotor_1  FT232USBSerialModule_1 ','DCMotor_1 FT232USBSerialModule_1',Removed extra spaces
+DQ-04,IMG_20240303_110120.jpg,OBJECT_NAME,' DCMotor_1  FT232USBSerialModule_1 ','DCMotor_1 FT232USBSerialModule_1',Removed extra spaces
+DQ-04,IMG_20240303_110137.jpg,OBJECT_NAME,'33VoltBattery_1 DCMotor_1 ESP32CAM_1 FT232USBSerialModule_1 RaindropsModule_1 ','33VoltBattery_1 DCMotor_1 ESP32CAM_1 FT232USBSerialModule_1 RaindropsModule_1',Removed extra spaces
+DQ-04,IMG_20240303_110239.jpg,OBJECT_NAME,' DCMotor_1 ESP32CAM_1 FT232USBSerialModule_1 RaindropsModule_1 TaperPotentiometer_1','DCMotor_1 ESP32CAM_1 FT232USBSerialModule_1 RaindropsModule_1 TaperPotentiometer_1',Removed extra spaces
+DQ-04,IMG_20240303_110604.jpg,OBJECT_NAME,' FT232USBSerialModule_1 ','FT232USBSerialModule_1',Removed extra spaces
+DQ-04,IMG_20240303_110842.jpg,OBJECT_NAME,'33VoltBattery_1 DCMotor_1 ESP32CAM_1 RaindropsModule_1 ','33VoltBattery_1 DCMotor_1 ESP32CAM_1 RaindropsModule_1',Removed extra spaces
+DQ-04,IMG_20240303_111150.jpg,OBJECT_NAME,' ESP32CAM_1 FT232USBSerialModule_1 ','ESP32CAM_1 FT232USBSerialModule_1',Removed extra spaces
+DQ-04,IMG_20240303_111154.jpg,OBJECT_NAME,' ESP32CAM_1 FT232USBSerialModule_1 ','ESP32CAM_1 FT232USBSerialModule_1',Removed extra spaces
+DQ-04,IMG_20240303_111244.jpg,OBJECT_NAME,'ESP32CAM_1  RaindropsModule_1 TaperPotentiometer_1','ESP32CAM_1 RaindropsModule_1 TaperPotentiometer_1',Removed extra spaces
+DQ-04,IMG_20240228_140455.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG_20240228_140533.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG_20240228_140544.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG_20240228_140558.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG_20240228_140602.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG_20240228_140644.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG_20240228_140654.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG_20240228_140818.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG_20240228_140829.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG_20240228_140936.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG_20240228_141045.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG_20240228_141129.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG_20240228_141157.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG_20240228_141431.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG_20240228_141438.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG_20240228_141443.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG_20240228_141518.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240228123131.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240228123408.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240228123455.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240228123522.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240228133815.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240228134136.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240228134144.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240228135335.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240228135418.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240228135513.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240228142107.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240228142135.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240228142313.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240228142340.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240228142346.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303105743.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303105800.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303105812.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303105852.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303105934.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303110007.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303110030.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303110054.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303110129.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303110140.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303110158.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303111610.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303111615.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303111619.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303111645.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303111709.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303111716.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303111744.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303111821.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303111850.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303111914.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303111919.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303111923.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303105750.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303105820.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303105838.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303105921.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303105939.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303110013.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303110037.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303110112.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG20240303110214.jpg,BACKGROUND,'Wooden ','Wooden',Removed extra spaces
+DQ-04,IMG_20240228_140602.jpg,DEVICE_NAME,'REDMI ','REDMI',Removed extra spaces
+DQ-04,IMG_20240228_140644.jpg,DEVICE_NAME,'REDMI ','REDMI',Removed extra spaces
+DQ-04,IMG_20240228_140654.jpg,DEVICE_NAME,'REDMI ','REDMI',Removed extra spaces
+DQ-04,IMG_20240228_140818.jpg,DEVICE_NAME,'REDMI ','REDMI',Removed extra spaces
+DQ-04,IMG_20240228_140829.jpg,DEVICE_NAME,'REDMI ','REDMI',Removed extra spaces
+DQ-04,IMG_20240228_140936.jpg,DEVICE_NAME,'REDMI ','REDMI',Removed extra spaces
+DQ-04,IMG_20240228_141045.jpg,DEVICE_NAME,'REDMI ','REDMI',Removed extra spaces
+DQ-04,IMG_20240228_141129.jpg,DEVICE_NAME,'REDMI ','REDMI',Removed extra spaces
+DQ-04,IMG_20240228_141157.jpg,DEVICE_NAME,'REDMI ','REDMI',Removed extra spaces
+DQ-04,IMG_20240228_141431.jpg,DEVICE_NAME,'REDMI ','REDMI',Removed extra spaces
+DQ-04,IMG_20240228_141438.jpg,DEVICE_NAME,'REDMI ','REDMI',Removed extra spaces
+DQ-04,IMG_20240228_141443.jpg,DEVICE_NAME,'REDMI ','REDMI',Removed extra spaces
+DQ-04,IMG_20240228_141518.jpg,DEVICE_NAME,'REDMI ','REDMI',Removed extra spaces
+DQ-07,IMG20240219113846.jpg,TYPE_OF_OBJECTS,5,4,Recomputed as the number of classes listed
+DQ-07,IMG_20240228_140238.jpg,OBJECT_NAME,Pin-Header,removed,Class listed twice; the labels show it once
+DQ-07,IMG_20240228_140238.jpg,TYPE_OF_OBJECTS,7,6,Recomputed as the number of classes listed
+DQ-06,IMG20240228123455.jpg,OBJECT_NAME,Film-Capacitor,Film-Capacitor_1,Missing quantity taken from the labels
+DQ-06,IMG20240228123522.jpg,OBJECT_NAME,Film-Capacitor,Film-Capacitor_1,Missing quantity taken from the labels
+DQ-02,all records,DATA_TYPE,present,dropped,Disagrees with the image folders; the folders define the split
+DQ-09,IMG_20240220_132854_jpg.rf.b314375ae5ca4aa711a1e12b9ece008e.txt,line 1,46 0.4375 0.20703125 0.05859375 0.05859375,removed,Duplicate box on the same object; the larger box is kept
+DQ-09,IMG_20240306_115904_jpg.rf.2d6be427e61479d544bbb357eed46e33.txt,line 1,4 0.75078125 0.5609375 0.4984375 0.87734375,removed,Duplicate box on the same object; the larger box is kept
