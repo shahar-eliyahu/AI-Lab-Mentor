@@ -229,4 +229,7 @@ data/
 runs/
 *.pt
 *.onnx
-models/
+# models/: weights stay local; only the registry and its guide are tracked
+models/*
+!models/model_registry.csv
+!models/README.md

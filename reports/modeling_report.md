@@ -320,3 +320,11 @@ Git.
 
 Each run folder also contains `last.pt`, `args.yaml` and `results.csv`, which are enough to repeat
 the comparison.
+
+**Model registry (added after this stage).** Both `best.pt` files are copied, unchanged, to
+`models/yolo26n_v1.pt` and `models/yolo26s_v1.pt` (verified by SHA-256 and the MD5 values above).
+`models/model_registry.csv` lists them with their source, validation metrics, speed, size and hash.
+The model the system uses is set only in `configs/detection.yaml` (`model.id`; weights path and
+default confidence come from the registry). `models/README.md` explains how to add a model, how to
+change the active one, and how the future detection code must read the configuration. The weights
+stay git-ignored and need an external backup.

@@ -1,0 +1,18 @@
+# Detection configuration.
+#
+# This file is the single source of truth for the model the system uses.
+# models/model_registry.csv describes every available model (weights path,
+# metrics, hash) but does not mark which one is active.
+# To switch models, change model.id only (see models/README.md).
+
+model:
+  id: yolo26n_v1                    # model_id in models/model_registry.csv
+  registry: models/model_registry.csv
+
+inference:
+  # auto = use val_best_f1_conf of the selected model from the registry
+  # (0.422 for yolo26n_v1, best mean F1 on valid). PRELIMINARY until camera
+  # tests (FE-01). A number between 0 and 1, such as 0.5, overrides it.
+  confidence: auto
+  image_size: 640                   # same input size as training
+  device: auto                      # auto = GPU if available, otherwise CPU; or "cpu", "0"
