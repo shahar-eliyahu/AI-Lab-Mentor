@@ -1,0 +1,3 @@
+# Notebooks are always stored and checked out with LF line endings,
+# the same line endings that Jupyter and VS Code write when saving.
+*.ipynb text eol=lf
