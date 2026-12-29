@@ -67,9 +67,9 @@ Fill in only measured results. Leave a cell empty when a value was not measured.
 
 To go back, set the previous `model.id` again. The registry and the weights do not change.
 
-## Required behavior of the detection code (not implemented yet)
+## Required behavior of the detection code
 
-The future detection code must read the configuration as follows. Every rule is checked at
+The detection code must read the configuration as follows. Every rule is checked at
 startup, and any failure stops the program with a clear error message. It never falls back
 silently to another model or threshold.
 
@@ -80,14 +80,18 @@ silently to another model or threshold.
 3. **Weights:** take `weights_path` from that row. The file must exist. Check its SHA-256 against
    the `sha256` column, and stop if they differ.
 4. **Confidence:**
-   - `auto`: use `val_best_f1_conf` from the row. If that cell is empty, stop with an error that
-     asks for a manual value.
-   - A number: use it as a manual override. It must be greater than 0 and less than 1.
+   - `auto`: use `val_best_f1_conf` from the row. If that cell is empty or not a number from 0
+     to 1, stop with an error that asks for a manual value.
+   - A number: use it as a manual override. It must be from 0 to 1, inclusive (the same range for
+     the registry value).
    - Any other value is an error.
 5. **Image size:** use `image_size` for inference. A value different from the training size (640
    for the current models) must be a deliberate choice.
 6. **Device:** `auto` means the first CUDA GPU if available, otherwise CPU. `cpu` or a GPU index,
    such as `0`, is used as given.
 7. **Log at startup:** model ID, weights path, short hash, confidence and its source (`auto` from
-   the registry or manual), image size and the resolved device. This shows what ran without
-   opening any file.
+   the registry or manual), image size, the resolved device, number of classes and camera
+   settings. This shows what ran without opening any file.
+
+Rules 1-4, 6 and 7 are implemented in `src/config_loader.py`, `src/model_loader.py` and `main.py`
+(see `reports/realtime_detection_report.md`). Rule 5 applies once inference is connected.

@@ -12,7 +12,17 @@ model:
 inference:
   # auto = use val_best_f1_conf of the selected model from the registry
   # (0.422 for yolo26n_v1, best mean F1 on valid). PRELIMINARY until camera
-  # tests (FE-01). A number between 0 and 1, such as 0.5, overrides it.
+  # tests (FE-01). A number from 0 to 1, inclusive, such as 0.5, overrides it.
   confidence: auto
   image_size: 640                   # same input size as training
   device: auto                      # auto = GPU if available, otherwise CPU; or "cpu", "0"
+
+camera:
+  # Camera device index assigned by the operating system.
+  # 0 usually refers to the default camera.
+  # Change this index to select a different connected camera.
+  index: 0
+
+  # Horizontally flip incoming frames to correct mirrored camera output.
+  # true = flip the frame, false = preserve the original orientation.
+  flip_horizontal: false
