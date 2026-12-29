@@ -42,6 +42,9 @@ class DetectionWorker(QThread):
 
     At most one frame is waiting for the interface at any time: while the interface has not
     called frame_displayed(), newer frames are processed and measured but not sent.
+
+    The detection mode can be switched while running. The loop reads it once at the start of
+    each frame, so every frame is processed, drawn and listed in one mode only.
     """
 
     frame_ready = Signal(object)    # FrameUpdate
@@ -54,11 +57,20 @@ class DetectionWorker(QThread):
         self._settings = settings
         self._stop_requested = threading.Event()
         self._frame_pending = threading.Event()
+        self._scan_zone_enabled = threading.Event()  # set = Scan Zone, clear = Full Frame
 
     def request_stop(self) -> None:
         """Ask the loop to finish after the current frame (does not block)."""
 
         self._stop_requested.set()
+
+    def set_scan_zone_enabled(self, enabled: bool) -> None:
+        """Choose the detection mode; takes effect from the next frame (does not block)."""
+
+        if enabled:
+            self._scan_zone_enabled.set()
+        else:
+            self._scan_zone_enabled.clear()
 
     def frame_displayed(self) -> None:
         """Called by the interface after it showed the last frame; allows the next one."""
@@ -91,7 +103,8 @@ class DetectionWorker(QThread):
         frame_ms = RollingAverage()
 
         while not self._stop_requested.is_set():
-            frame_result = process_frame(camera, self._model, self._settings)
+            use_scan_zone = self._scan_zone_enabled.is_set()
+            frame_result = process_frame(camera, self._model, self._settings, use_scan_zone)
 
             processing_fps.tick()
             inference_ms.add(frame_result.inference_ms)

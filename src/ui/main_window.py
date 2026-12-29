@@ -4,6 +4,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QComboBox,
     QFormLayout,
     QFrame,
     QGridLayout,
@@ -29,6 +30,9 @@ from src.ui.detection_worker import DetectionWorker, FrameUpdate
 
 STOP_TIMEOUT_MS = 3000  # how long closing the window waits for the worker
 NO_VALUE = "—"
+
+# Detection modes: interface text and the value used in configs/detection.yaml.
+DETECTION_MODES = (("Full Frame", "full_frame"), ("Scan Zone", "scan_zone"))
 
 # Width of the information panel; the user can drag the splitter between these limits.
 PANEL_DEFAULT_WIDTH = 440
@@ -73,6 +77,14 @@ QPushButton:hover { background-color: #1d4ed8; }
 QPushButton#stopButton { background-color: #dc2626; }
 QPushButton#stopButton:hover { background-color: #b91c1c; }
 QPushButton:disabled { background-color: #262b33; color: #6b7480; }
+QComboBox {
+    background-color: #1c2128; border: 1px solid #2f3640; border-radius: 6px; padding: 6px 10px;
+}
+QComboBox:hover { border-color: #2563eb; }
+QComboBox QAbstractItemView {
+    background-color: #1c2128; border: 1px solid #2f3640;
+    selection-background-color: #2563eb; outline: none;
+}
 QSplitter::handle { background-color: #1c2128; border-radius: 3px; }
 QSplitter::handle:hover { background-color: #2563eb; }
 QTableWidget {
@@ -169,6 +181,7 @@ class MainWindow(QMainWindow):
         panel_layout.setContentsMargins(0, 0, 4, 0)
         panel_layout.setSpacing(6)
         panel_layout.addLayout(self._build_buttons())
+        panel_layout.addWidget(self._build_mode_group())
         panel_layout.addWidget(self._build_model_group())
         panel_layout.addWidget(self._build_status_group())
         panel_layout.addWidget(self._build_performance_group())
@@ -209,6 +222,20 @@ class MainWindow(QMainWindow):
         buttons.addWidget(self.start_button)
         buttons.addWidget(self.stop_button)
         return buttons
+
+    def _build_mode_group(self) -> QGroupBox:
+        group = QGroupBox("Detection mode")
+        layout = QVBoxLayout(group)
+
+        self.mode_selector = QComboBox()
+        for text, value in DETECTION_MODES:
+            self.mode_selector.addItem(text, value)
+        self.mode_selector.setCurrentIndex(self.mode_selector.findData(self._settings.detection_mode))
+        # Connected after the start-up mode is set: it can be switched at any time, also while running.
+        self.mode_selector.currentIndexChanged.connect(self._on_mode_changed)
+
+        layout.addWidget(self.mode_selector)
+        return group
 
     def _build_model_group(self) -> QGroupBox:
         group = QGroupBox("Model")
@@ -306,6 +333,9 @@ class MainWindow(QMainWindow):
 
     # ---------- state ----------
 
+    def scan_zone_selected(self) -> bool:
+        return self.mode_selector.currentData() == "scan_zone"
+
     def is_running(self) -> bool:
         return self._worker is not None
 
@@ -343,6 +373,7 @@ class MainWindow(QMainWindow):
         self._reset_metrics()
 
         worker = DetectionWorker(self._model, self._settings)
+        worker.set_scan_zone_enabled(self.scan_zone_selected())
         worker.frame_ready.connect(self._on_frame_ready)
         worker.status_changed.connect(self._on_status_changed)
         worker.error_occurred.connect(self._on_error)
@@ -360,6 +391,12 @@ class MainWindow(QMainWindow):
             return
 
         self._request_worker_stop()
+
+    def _on_mode_changed(self) -> None:
+        """Pass the new mode to the running worker; the camera and the model stay as they are."""
+
+        if self._worker is not None:
+            self._worker.set_scan_zone_enabled(self.scan_zone_selected())
 
     def _request_worker_stop(self) -> None:
         self._worker.request_stop()

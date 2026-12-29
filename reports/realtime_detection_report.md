@@ -5,10 +5,11 @@
 | Part | Commit | Status |
 |---|---|---|
 | Infrastructure: configuration, model loading, camera, OpenCV window (removed later), tests | `9036a2c` (pushed) | Complete; review fixes CR-01, CR-05 to CR-10 included |
-| Inference in the video loop: `detector.py`, `pipeline.py` | not committed | Written by the user; detection works in the user's manual camera test |
-| Desktop interface (PySide6), shared frame processing, performance measurement | not committed | Implemented after the review (CR-16 to CR-20); manual check pending (section 8.4) |
-| Single entry point: the desktop interface in `main.py`; OpenCV window removed | not committed | Works with the real camera (user, section 8.3) |
-| Interface readability: resizable panel (splitter), larger text, metric tiles, clearer table | not committed | 166 automated tests pass (section 8.1); manual look pending (section 8.4) |
+| Inference in the video loop: `detector.py`, `pipeline.py` | `044a6b6` (pushed) | Written by the user; detection works in the user's manual camera test |
+| Desktop interface (PySide6), shared frame processing, performance measurement | `044a6b6` (pushed) | Implemented after the review (CR-16 to CR-20) |
+| Single entry point: the desktop interface in `main.py`; OpenCV window removed | `044a6b6` (pushed) | Works with the real camera (user, section 8.3) |
+| Interface readability: resizable panel (splitter), larger text, metric tiles, clearer table | `044a6b6` (pushed) | Checked and approved by the user |
+| **Scan Zone (ROI): Full Frame / Scan Zone modes, switchable while running** | Committed with this stage (see Git log) | 237 automated tests pass; both modes work in the user's manual camera test; accuracy comparison not done (section 11.8) |
 
 **YOLO inference is connected to the video loop.** The PySide6 desktop interface is the only
 interface of the system, and it has one run command, from the project root:
@@ -32,6 +33,7 @@ The earlier OpenCV window (the development tool) and the separate `gui.py` entry
 8. [Testing](#8-testing)
 9. [Code Review Findings](#9-code-review-findings)
 10. [Limitations and Next Tasks](#10-limitations-and-next-tasks)
+11. [Scan Zone (Region of Interest)](#11-scan-zone-region-of-interest)
 
 ## 1. Objective
 
@@ -54,7 +56,7 @@ of it either.
 ```
 AI-Lab-Mentor/
 ├── main.py                    The only entry point: loads the model, opens the desktop window
-├── configs/detection.yaml     Active model, inference and camera settings
+├── configs/detection.yaml     Active model, inference, camera and detection-mode settings
 ├── models/
 │   ├── model_registry.csv     Available models: weights path, SHA-256, metrics
 │   ├── README.md              Registry guide and the required loader behavior
@@ -63,14 +65,15 @@ AI-Lab-Mentor/
 │   ├── config_loader.py       Reads and validates detection.yaml
 │   ├── model_loader.py        Registry lookup, SHA-256 check, confidence, device, YOLO loading
 │   ├── camera.py              Opens the camera and reads frames
-│   ├── detector.py            Inference on one frame; Detection dataclass
-│   ├── visualizer.py          Drawing (draw_detections)
+│   ├── roi.py                 Scan Zone geometry: normalized zone -> pixels, crop, box offset
+│   ├── detector.py            Inference on one frame; Detection dataclass; result_in_frame
+│   ├── visualizer.py          Drawing (draw_detections, draw_scan_zone)
 │   ├── pipeline.py            DetectionSettings, FrameResult, build_settings, warm_up_model, process_frame
 │   ├── performance.py         FpsMeter, RollingAverage
 │   └── ui/
 │       ├── detection_worker.py  QThread that runs process_frame; FrameUpdate; to_qimage
 │       └── main_window.py       Main window: video view, information panel, Start / Stop
-└── tests/                     unittest, 166 tests (section 8)
+└── tests/                     unittest, 237 tests (sections 8 and 11)
 ```
 
 **Dependencies:**
@@ -123,12 +126,17 @@ interface design, the detection behavior and the model settings are unchanged.
 | `detector` | `Detection` (frozen dataclass) | `class_name`, `confidence`, `box` (x1, y1, x2, y2 in pixels), with no Ultralytics types |
 | | `detect_components` | `model.predict(source, conf, imgsz, device, verbose=False, save=False)`; returns the first `Results` |
 | | `to_detections` | `Results` → list of `Detection`, highest confidence first |
+| | `result_in_frame` | Result of a cropped zone → new `Results` on the full frame, boxes shifted by the zone offset (section 11) |
+| `roi` | `fraction_to_pixel`, `scan_zone_to_pixels` | Normalized zone → pixel edges of the current frame; an empty zone is an error |
+| | `crop_to_zone` | `frame[y1:y2, x1:x2]` (a view, no copy) |
+| | `boxes_to_frame` | Adds the zone's left and top edge to x1, x2 and y1, y2 |
 | `visualizer` | `draw_detections` | `result.plot()`: boxes, names and confidence on a copy of the frame |
-| `pipeline` | `DetectionSettings` (frozen dataclass) | Resolved settings: model ID, confidence, image size, device, camera index, flip |
+| | `draw_scan_zone` | Darkens the frame outside the zone and outlines it; returns a new image |
+| `pipeline` | `DetectionSettings` (frozen dataclass) | Resolved settings: model ID, confidence, image size, device, camera index, flip, start-up detection mode, normalized Scan Zone |
 | | `FrameResult` (frozen dataclass) | `annotated_frame`, `detections`, `inference_ms`, `frame_ms` |
 | | `build_settings` | Config, registry record and resolved values → `DetectionSettings` |
 | | `warm_up_model` | One inference on a blank image of `image_size` |
-| | **`process_frame`** | **The single per-frame logic:** read → detect → convert → draw, with timing. Used by the desktop worker |
+| | **`process_frame`** | **The single per-frame logic:** read → (Scan Zone: crop) → detect → (Scan Zone: map boxes back) → convert → draw, with timing. One function for both modes; used by the desktop worker |
 | `performance` | `FpsMeter` | Frame rate over the last 30 frames; the clock can be injected for tests |
 | | `RollingAverage` | Mean of the last 30 values |
 
@@ -138,9 +146,10 @@ interface design, the detection behavior and the model settings are unchanged.
 |---|---|---|
 | `ui.detection_worker` | `DetectionWorker(QThread)` | In `run()`: warm-up, open the camera, `process_frame` loop with measurements, release in `finally`. Signals `frame_ready(FrameUpdate)`, `status_changed(str)`, `error_occurred(str)`, and QThread's own `finished` |
 | | `request_stop`, `frame_displayed` | Non-blocking stop request; acknowledgement from the interface that it showed the last frame |
+| | `set_scan_zone_enabled` | Thread-safe mode switch (a `threading.Event`), read once at the start of each frame |
 | | `FrameUpdate` (frozen dataclass) | One frame as a `QImage` together with its detections and metrics |
 | | `to_qimage` | BGR NumPy frame → `QImage` that owns a copy of the pixels |
-| `ui.main_window` | `MainWindow` | Starts and stops one worker, shows frames, metrics, detections and status, handles closing |
+| `ui.main_window` | `MainWindow` | Starts and stops one worker, shows frames, metrics, detections and status, handles closing; the Detection mode selector |
 | | `VideoView` | Shows the latest frame scaled to the widget, keeping the aspect ratio |
 | | `format_number` | Measurement as text, `—` when not yet available |
 | `main` | `main` | `QApplication`, `load_config` and `load_model` **once**, error dialog on failure, console summary, `build_settings`, `MainWindow` |
@@ -158,8 +167,9 @@ models/model_registry.csv ─► load_model(config) ─► model, record, confid
              main.py: MainWindow ── Start ──► DetectionWorker (QThread)
                                                 │ warm_up_model
                                                 │ open_camera
-                     process_frame(camera, model, settings) ◄─┘ loop until Stop
-                           read_frame ─► detect_components ─► to_detections, draw_detections
+                     process_frame(camera, model, settings, use_scan_zone) ◄─┘ loop until Stop
+                           read_frame ─► [Scan Zone: crop] ─► detect_components ─► [Scan Zone: result_in_frame]
+                                     ─► to_detections, draw_detections ─► [Scan Zone: draw_scan_zone]
                            └─► FrameResult(annotated_frame, detections, inference_ms, frame_ms)
 
 Worker → interface (queued Qt signal, at most one frame waiting):
@@ -240,8 +250,8 @@ own event loop.
 ## 7. Configuration and Model Management
 
 `configs/detection.yaml` is the single source of truth: `model.id`, `model.registry`,
-`inference.confidence`, `inference.image_size`, `inference.device`, `camera.index` and
-`camera.flip_horizontal`.
+`inference.confidence`, `inference.image_size`, `inference.device`, `camera.index`,
+`camera.flip_horizontal`, `detection.mode` and `detection.scan_zone` (section 11.4).
 
 - `build_settings` resolves them once into an immutable `DetectionSettings`, which the worker passes
   to `process_frame`.
@@ -258,9 +268,10 @@ own event loop.
 
 Run from the project root: `python -m unittest discover -s tests -v`
 
-**Result (2026-12-29, after the readability change): 166 tests, all passed (`OK`), in about
-0.7 s.** The suite was run three times in a row with the same result.
+**Result (2026-12-29, after the Scan Zone change): 237 tests, all passed (`OK`), in about
+1.0 s.** The suite was run three times in a row with the same result.
 
+- The Scan Zone change added 71 tests (166 → 237); none was removed. See section 11.6.
 - The readability change added 9 layout tests in `test_main_window.py` (157 → 166).
 - The single-entry-point change before it went from 180 to 157:
   - The 23 tests of the removed OpenCV code were deleted with it: 11 window tests in
@@ -287,15 +298,16 @@ No camera, GPU, trained weights or visible window is needed:
 
 | File | Tests | What is covered |
 |---|---|---|
-| `test_config_loader.py` | 41 | Unchanged (validation, messages, `load_config(path)`, the real config) |
+| `test_config_loader.py` | 50 | Validation, messages, `load_config(path)`, the real config; **+9 for the `detection` section** (section 11.6) |
 | `test_model_loader.py` | 37 | Unchanged (registry, SHA-256, confidence, device, `load_model`, the real registry) |
 | `test_camera.py` | 9 | Unchanged |
-| `test_visualizer.py` | 1 | `draw_detections` (the OpenCV window tests were removed with the window) |
-| `test_detector.py` | 7 (new) | `predict` arguments, including `save=False`; `to_detections`: names, rounding, types, order, empty result, repeated class; `Detection` is immutable |
-| `test_pipeline.py` | 8 (new) | `build_settings`; `DetectionSettings` is immutable; `process_frame`: outputs, settings passed on, **inference time separate from frame time** (fake clock: 25 ms and 50 ms), errors before and during detection; warm-up image |
+| `test_visualizer.py` | 5 | `draw_detections`; **+4 for `draw_scan_zone`** (the OpenCV window tests were removed with the window) |
+| `test_detector.py` | 14 (+7 for `result_in_frame`, section 11.6) | `predict` arguments, including `save=False`; `to_detections`: names, rounding, types, order, empty result, repeated class; `Detection` is immutable |
+| `test_pipeline.py` | 18 (+10 for Scan Zone, section 11.6) | `build_settings`; `DetectionSettings` is immutable; `process_frame`: outputs, settings passed on, **inference time separate from frame time** (fake clock: 25 ms and 50 ms), errors before and during detection; warm-up image |
 | `test_performance.py` | 10 (new) | FPS: fewer than two frames, constant rate, sliding window, equal timestamps, reset; rolling average: mean, window, reset |
-| `test_detection_worker.py` | 13 (new) | **Real thread:** work runs off the main thread; clean stop; camera opened once and released once; status order; warm-up before camera; image and detections from the same frame; metrics; **at most one frame waits** (30+ frames processed, 1 sent without acknowledgement); acknowledgement releases the next frame; stop before start. Errors: camera open failure (nothing to release), read failure while running (camera released, thread ends by itself), warm-up failure (camera never opened). `to_qimage`: size, BGR order, own copy of the pixels, non-contiguous input |
-| `test_main_window.py` | 33 (new) | Initial state and model information; resizing; **layout:** panel opens at 440 px, splitter drag changes it, limits 360–720 px, panels cannot collapse, extra width goes to the video, the video keeps its aspect ratio after each drag, metric values at least 10 px larger than body text, table row height and no grid, tooltip with the full name; start creates and starts exactly one worker; a second Start is ignored; status from the worker; Stop (non-blocking, "Stopping" kept until `finished`, buttons); restart reuses the same model; errors shown and cleared; frame updates the view, metrics and table; table shrinks; display FPS measured in the window; reset on Start; a late frame after `finished` is ignored; closing with no worker and while running; **close timeout: the running thread is kept, the window stays open and closes when `finished` arrives**; aspect ratio of the video view; **integration with the real worker thread** (Start → Running → table → Stop → camera released; closing while running releases the camera) |
+| `test_detection_worker.py` | 17 (+4 for mode switching, section 11.6) | **Real thread:** work runs off the main thread; clean stop; camera opened once and released once; status order; warm-up before camera; image and detections from the same frame; metrics; **at most one frame waits** (30+ frames processed, 1 sent without acknowledgement); acknowledgement releases the next frame; stop before start. Errors: camera open failure (nothing to release), read failure while running (camera released, thread ends by itself), warm-up failure (camera never opened). `to_qimage`: size, BGR order, own copy of the pixels, non-contiguous input |
+| `test_main_window.py` | 42 (+9 for the mode selector, section 11.6) | Initial state and model information; resizing; **layout:** panel opens at 440 px, splitter drag changes it, limits 360–720 px, panels cannot collapse, extra width goes to the video, the video keeps its aspect ratio after each drag, metric values at least 10 px larger than body text, table row height and no grid, tooltip with the full name; start creates and starts exactly one worker; a second Start is ignored; status from the worker; Stop (non-blocking, "Stopping" kept until `finished`, buttons); restart reuses the same model; errors shown and cleared; frame updates the view, metrics and table; table shrinks; display FPS measured in the window; reset on Start; a late frame after `finished` is ignored; closing with no worker and while running; **close timeout: the running thread is kept, the window stays open and closes when `finished` arrives**; aspect ratio of the video view; **integration with the real worker thread** (Start → Running → table → Stop → camera released; closing while running releases the camera) |
+| `test_roi.py` | 28 (new) | Scan Zone geometry, cropping and box mapping (section 11.6) |
 | `test_main.py` | 7 (rewritten) | The entry point: model loaded once and the window shown; the window receives the model and the resolved settings; startup summary (auto and manual confidence) printed before the window is created; a model or configuration error shows a dialog, returns 1 and opens no window |
 
 ### 8.2 Checks with the real model and a synthetic camera (verified)
@@ -444,6 +456,228 @@ CR-01 to CR-15 come from the infrastructure review; CR-16 to CR-21 from the revi
 
 **Next tasks**
 
-1. Manual check of the readability change (section 8.4, items 10 to 12).
-2. Collect real photos of the kit components and analyze CR-21 with them (FE-01, FE-03, LIM-05).
-3. Open findings: CR-04, CR-11, F-02.
+1. Temporal Filtering and Component Locking (proposed next stage, not started): stable recognition
+   across consecutive frames.
+2. Measured comparison of Full Frame and Scan Zone (section 11.9).
+3. Collect real photos of the kit components and analyze CR-21 with them (FE-01, FE-03, LIM-05).
+4. Open findings: CR-04, CR-11, F-02.
+
+## 11. Scan Zone (Region of Interest)
+
+**Stage:** Interactive Component Recognition, first step (2026-12-29). Manually verified by the user
+with the real camera and committed.
+
+### 11.1 Purpose and hypothesis
+
+The Scan Zone restricts where the model searches: a fixed rectangle in the centre of the camera
+frame. The user places a component in the zone, and the model sees only that part of the image.
+Nothing about the model changes: the same weights, threshold, image size and device.
+
+**Hypothesis, not a result:** restricting the search area may reduce false positives (CR-21) and
+may improve recognition in real conditions. This has **not been measured**. Section 11.9 describes
+how to test it. Until then, this report makes no claim that the Scan Zone improves accuracy or speed.
+
+### 11.2 Detection modes
+
+| Mode | What the model receives | What the interface shows |
+|---|---|---|
+| **Full Frame** (default) | The whole camera frame, as before | Unchanged |
+| **Scan Zone** | Only the zone, cropped **before** inference (not a filter applied after detecting on the whole frame) | The whole frame; the zone outlined in light blue, the area outside at half brightness; boxes at their real position in the frame; the table lists only the detections inside the zone |
+
+- **Switching:** the selector "Detection mode" in the panel switches at any time, also while
+  running. The model is not reloaded, the camera is not reopened and the worker is not restarted.
+  When idle, the choice applies at the next Start.
+- **Start-up mode:** `detection.mode` in the config. The default is `full_frame`, so the system
+  behaves exactly as before until the user switches.
+- **Continuous:** inference still runs on every frame. Event-triggered inference is a later stage.
+
+### 11.3 Architecture and implementation
+
+No new class and no second inference path. `process_frame` gains one parameter,
+`use_scan_zone`; with `False` (the default) it runs exactly the code it ran before.
+
+```
+process_frame(camera, model, settings, use_scan_zone)
+  frame = read_frame(...)                                  full frame, e.g. 720 x 1280
+  if use_scan_zone:
+      zone  = scan_zone_to_pixels(settings.scan_zone, w, h)    roi.py     e.g. (320, 144, 960, 576)
+      input = crop_to_zone(frame, zone)                        roi.py     frame[144:576, 320:960]
+  result = detect_components(model, input, ...)            detector.py  Ultralytics letterbox and
+                                                                        un-letterbox: boxes in crop pixels
+  if use_scan_zone:
+      result = result_in_frame(result, frame, zone)        detector.py  + (320, 144): boxes in frame pixels
+  detections = to_detections(result)                       unchanged    table
+  annotated  = draw_detections(result)                     unchanged    boxes drawn on the full frame
+  if use_scan_zone:
+      annotated = draw_scan_zone(annotated, zone)          visualizer.py darken outside, outline
+```
+
+| Module | Change | Responsibility |
+|---|---|---|
+| `src/roi.py` (new) | `fraction_to_pixel`, `scan_zone_to_pixels`, `crop_to_zone`, `boxes_to_frame` | Pure geometry with NumPy; knows nothing about YOLO or Qt |
+| `src/detector.py` | `result_in_frame` | The only place that builds an Ultralytics `Results`: same boxes, confidences and classes, shifted, on the full frame |
+| `src/visualizer.py` | `draw_scan_zone` | Display only, applied after inference, on a new image |
+| `src/pipeline.py` | `process_frame(..., use_scan_zone=False)`; `DetectionSettings.detection_mode`, `.scan_zone` | Combines the steps above for one frame |
+| `src/config_loader.py` | `validate_detection_config`; `is_fraction` (shared by the confidence check) | Validates the new section |
+| `src/ui/detection_worker.py` | `set_scan_zone_enabled` | Thread-safe switch |
+| `src/ui/main_window.py` | "Detection mode" selector | Sends the selection to the worker |
+
+**Coordinate conventions** (stated in `src/roi.py`): a rectangle is `(x1, y1, x2, y2)`, x is the
+column and y the row; the end edges are exclusive, like NumPy slices. So the zone's size is
+`(x2 - x1) × (y2 - y1)`, and it is cut as `frame[y1:y2, x1:x2]` (rows first).
+
+**Rounding:** `fraction_to_pixel` takes the nearest pixel edge, halves up (`int(f × size + 0.5)`).
+This avoids Python's `round()`, which rounds halves to even, and floating-point noise such as
+`0.3 × 1280 = 384.00000000000006`. A valid zone that rounds to zero pixels in a tiny frame raises a
+clear error.
+
+**What Ultralytics already does** (checked in the installed source, 8.4.244): `predict` letterboxes
+any input to 640 × 640 (`auto=False`, scale-up allowed, grey padding 114), runs the model, and
+`scale_boxes` maps the boxes back to the pixels of the image it was given (the crop), clipped to
+it. The code does **not** undo the letterbox again; it only adds the zone offset.
+
+**Synchronization and thread safety:**
+- The worker reads the mode once at the start of each frame (`threading.Event`, set or cleared by
+  the interface thread). A frame is therefore cropped, detected, mapped, drawn and listed in one
+  mode only, and the image and the table always travel together in one `FrameUpdate`.
+- A switch takes effect from the next frame. The frame in progress finishes in the old mode.
+- The single-pending-frame mechanism, the camera release in `finally` and the stop/close handling
+  are unchanged.
+- The zone is converted to pixels for every frame, from the frame's actual size, so it stays
+  correct if the camera resolution differs from what was expected.
+
+### 11.4 Configuration
+
+```yaml
+detection:
+  mode: full_frame        # full_frame (default) or scan_zone: mode at start-up
+  scan_zone:              # normalized: x from 0 (left) to 1 (right), y from 0 (top) to 1 (bottom)
+    x1: 0.25
+    y1: 0.20
+    x2: 0.75
+    y2: 0.80
+```
+
+- The default zone is centred: half the width and 60 % of the height. It is
+  `(320, 144, 960, 576)`, or 640 × 432 px, in a 1280 × 720 frame and `(160, 96, 480, 384)` in
+  640 × 480.
+- **Validation:** the section is required (fail-fast, like the other sections). The mode must be
+  `full_frame` or `scan_zone`. Each coordinate must be a number from 0 to 1 (not a bool, not a
+  string, not NaN). `x1 < x2` and `y1 < y2` are required. Every message names the setting and its
+  value.
+- `model`, `inference` and `camera` are unchanged.
+
+### 11.5 Checks with the real model and a synthetic camera (verified)
+
+These checks used the real `yolo26n_v1` on `cuda:0`. The camera was replaced by random-noise frames
+of 1280 × 720. No dataset image was used and nothing was saved.
+
+| Check | Result |
+|---|---|
+| `predict` on the crop view (not contiguous in memory) | Works; result shape 432 × 640; **the camera frame is unchanged** (SHA-256 before and after) |
+| `process_frame` in both modes | Annotated frame 720 × 1280 × 3 in both; 0 detections (noise) |
+| Real window and worker, mode switched while running | Full Frame: 59.5 FPS, inference 11.3 ms, frame 15.9 ms. Scan Zone: 53.0 FPS, inference 11.5 ms, frame 17.8 ms. Stop: Stopped / Closed; camera opened once and released once; 293 frames read |
+| Screenshot (offscreen) | Full 16:9 frame with its aspect ratio kept; zone outlined; outside darkened |
+
+**These numbers are not a benchmark.** The frames are noise and the camera does not wait. They
+show one thing that follows from the letterbox: the model receives 640 × 640 in both modes, so
+inference time was about the same. Frame time was a little higher in Scan Zone, because cropping,
+building the full-frame result and darkening add work.
+
+### 11.6 Tests
+
+237 tests, all pass, in three runs in a row: 166 before, plus 71 new, with none removed. No camera,
+GPU, weights or dataset is needed.
+
+| File | New | What is covered |
+|---|---|---|
+| `test_roi.py` (new) | 28 | Normalized → pixel (1280 × 720, 640 × 480, 1920 × 1080, odd sizes), halves up, float noise, x uses width and y uses height, whole frame, empty after rounding. Crop: size, exact first and last pixel (frames that store each pixel's own position), resolutions, whole frame, bottom-right edge, a view and not a copy, grayscale. Mapping: one box, separate x / y offsets, size kept, boxes on the zone boundary, several boxes with confidence and class kept, no boxes, input unchanged |
+| `test_config_loader.py` | 9 | Both modes; invalid modes; edges 0 and 1; invalid types; outside 0 to 1, NaN, inf; empty and inverted rectangles; missing fields; zone not a mapping; messages. The section is required and must be a mapping (existing tests extended) |
+| `test_detector.py` | 7 | `result_in_frame` with a real `Results` (NumPy and torch boxes): shifted boxes, confidence, class, names kept, result on the full frame, original unchanged, no detections, `to_detections` and `plot()` in frame coordinates |
+| `test_visualizer.py` | 4 | Outside darkened, inside unchanged, outline on all four edges (last row and column `y2 - 1`, `x2 - 1`), new image, input unchanged, whole-frame zone |
+| `test_pipeline.py` | 10 | Settings read the mode and zone in x1, y1, x2, y2 order. Full Frame is the default and does not crop. Scan Zone: only the crop reaches the detector, with the same model, confidence, image size and device; boxes are mapped before the table and the drawing; the zone follows the resolution; custom zone; inference time covers only the detector. End to end, with only the model fake: box (100, 50, 180, 120) in the crop is shown at (420, 194, 500, 264), and Full Frame boxes are not shifted |
+| `test_detection_worker.py` | 4 | Real thread: Full Frame by default; mode set before Start used from the first frame; **switch while running:** each update's image and detections show the same mode, the mode changes exactly twice (Full → Zone → Full), camera opened and released once, warm-up once, the same camera and model in every call; stop after a switch releases the camera |
+| `test_main_window.py` | 9 | Selector texts in English; Full Frame by default; start-up mode from settings; mode passed before the thread starts; switch while running goes to the same worker (no new worker, no stop); switch while idle creates no worker; mode kept for the next Start; selector enabled while running; **integration with the real worker:** switch twice while running, still Running / Open, camera opened once and released once |
+
+Existing tests changed only where the new structure required it: the `detection` section in the
+test configuration and the two YAML-file fixtures, the new fields of `DetectionSettings`, and the
+fakes (`FakeProcessFrame`, `FakeWorker`), which accept and record the mode.
+
+### 11.7 Limitations and risks
+
+- **Unproven benefit.** Fewer false positives is a hypothesis (section 11.1).
+- **The zone also changes the scale the model sees.** The letterbox fits the input into 640 × 640:
+  - A 1280 × 720 frame is scaled by 0.5.
+  - The 640 × 432 zone is scaled by 1.0.
+  - In a 640 × 480 frame, the 320 × 288 zone is scaled up by 2.0.
+
+  Components therefore look larger to the model in Scan Zone mode. This may help or hurt, and it
+  interacts with LIM-05 (stretched training images). A difference between the modes can come from
+  the scale, not only from the smaller area.
+- **No speed gain is expected from the model.** It always receives 640 × 640 (section 11.5). Frame
+  time can be slightly higher in Scan Zone.
+- **Components on the edge of the zone are cut.** The model sees only part of them, so it may miss
+  or misclassify them, and their boxes are clipped to the zone.
+- **Fixed zone.** The zone is in the config, not movable in the interface. Components must be
+  placed inside it.
+- **Metrics after a switch.** FPS and latency are rolling over 30 frames, so for about one second
+  after a switch they mix both modes.
+- **Display only.** The darkening and the outline are drawn after inference, on a new image, so they
+  never reach the model. Box labels that extend beyond the zone are drawn darker.
+- **Checked so far:** synthetic frames and the user's manual camera test (section 11.8). No measured
+  comparison of the modes.
+
+### 11.8 Manual verification
+
+1. Start with the default config: the selector shows **Full Frame**, and the interface looks and
+   behaves as before.
+2. Start, then switch to **Scan Zone** while running: the zone appears at once, the outside darkens,
+   the status stays Running / Open, and the camera light stays on (not reopened).
+3. Put a component inside the zone: its box, name and confidence appear at its real position, and
+   the table lists it.
+4. Put a component only outside the zone: no box and no table row for it.
+5. Move a component across the zone edge: note how it behaves when it is partly inside.
+6. Resize the window and drag the splitter: the frame and the zone keep their proportions; the zone
+   stays at the same place on the image.
+7. Switch back to **Full Frame**: the darkening disappears and the whole frame is searched again.
+8. Switch several times quickly, then Stop and close: no freeze, the camera light turns off.
+9. Optional: set `detection.mode: scan_zone`; at the next start the selector shows Scan Zone. An
+   invalid zone (for example `x1: 0.8, x2: 0.2`) stops the start-up with a clear message.
+
+**Result of the user's manual test with the real camera (2026-12-29, reported, not measured here):**
+
+- Both modes work: Full Frame and Scan Zone run with the real camera and the switch works.
+- Open issues seen in both modes:
+  - occasional false positives;
+  - missed detections;
+  - intermittent recognition: a component is recognized in some frames and not in others.
+- No counts were recorded, so this test says nothing about whether the Scan Zone changes accuracy.
+  The hypothesis in section 11.1 is still untested.
+- Intermittent recognition is the motivation for the proposed next stage, Temporal Filtering and
+  Component Locking (not started).
+
+### 11.9 Comparing Full Frame and Scan Zone (proposed, not done)
+
+**Identical conditions:**
+- The same camera position, lighting, background, model, threshold and image size.
+- The components are placed **inside the zone area** in both modes, so the comparison is about the
+  same objects.
+- Use a written list of what is actually in the scene (ground truth). Alternate the modes on the
+  same static scene, for example several scenes with 1, 3 and 5 components, plus an empty scene.
+- After every switch, wait at least 2 s before reading the panel (section 11.7).
+
+**What to record per scene and mode** (by observation; the system saves nothing):
+
+| Metric | Definition |
+|---|---|
+| Correct recognitions (TP) | A component in the scene, detected with the right class |
+| False positives (FP) | A box with no component, or with the wrong class. In Full Frame, count those **inside** and **outside** the zone area separately: the outside ones are removed by the Scan Zone by definition, so only the inside ones show whether the model itself behaves differently |
+| Missed components (FN) | A component in the scene without a correct box |
+| Precision, recall | TP / (TP + FP) and TP / (TP + FN), from the counts above |
+| Processing FPS, display FPS | Panel values, read after 2 s of steady state |
+| Inference latency, frame time | Panel values (means of the last 30 frames) |
+
+- **Speed:** a statement about speed needs a longer measurement with spread and P95 (section 10).
+  The panel shows only rolling means.
+- **Interpretation:** a difference between the modes can come from the area **or** from the scale
+  (section 11.7). The protocol does not separate the two.

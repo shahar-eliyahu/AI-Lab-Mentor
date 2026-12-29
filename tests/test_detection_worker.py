@@ -22,16 +22,22 @@ from helpers import make_settings, qt_app, wait_until
 
 
 class FakeProcessFrame:
-    """Numbered frames: pixel value and detection name carry the same frame number."""
+    """Numbered frames: pixel value and detection name carry the same frame number.
+
+    The detection mode is marked in both too: in Scan Zone mode the red channel is 255 and
+    the detection name ends with "-zone".
+    """
 
     def __init__(self, fail_after=None, delay_s=0.002):
         self.fail_after = fail_after
         self.delay_s = delay_s
         self.calls = 0
         self.thread_ids = set()
+        self.modes = []  # use_scan_zone of every call, in order
 
-    def __call__(self, camera, model, settings):
+    def __call__(self, camera, model, settings, use_scan_zone=False):
         self.calls += 1
+        self.modes.append(use_scan_zone)
         self.thread_ids.add(threading.get_ident())
 
         if self.fail_after is not None and self.calls > self.fail_after:
@@ -40,7 +46,11 @@ class FakeProcessFrame:
         time.sleep(self.delay_s)  # stands in for camera and inference time
         number = self.calls % 256
         frame = np.full((48, 64, 3), number, dtype=np.uint8)
-        detections = [Detection(f"frame-{number}", 0.5, (0, 0, 1, 1))]
+        name = f"frame-{number}"
+        if use_scan_zone:
+            frame[:, :, 2] = 255  # red channel in BGR order
+            name += "-zone"
+        detections = [Detection(name, 0.5, (0, 0, 1, 1))]
         return FrameResult(frame, detections, inference_ms=10.0 + number % 2, frame_ms=20.0)
 
 
@@ -205,6 +215,89 @@ class TestWorkerThread(WorkerTestCase):
         self.assertEqual(self.process.calls, 0)
         self.camera.release.assert_called_once()
         self.assertEqual(receiver.updates, [])
+
+
+class TestModeSwitching(WorkerTestCase):
+    """Switching between Full Frame and Scan Zone while the real thread is running."""
+
+    @staticmethod
+    def update_mode(update):
+        """Mode of one update, read separately from its image and from its detections."""
+
+        image_is_zone = update.image.pixelColor(0, 0).red() == 255
+        detections_are_zone = update.detections[0].class_name.endswith("-zone")
+        return image_is_zone, detections_are_zone
+
+    def test_full_frame_is_the_default(self):
+        worker = DetectionWorker(mock.Mock(), make_settings())
+        receiver = Receiver(worker)
+
+        worker.start()
+        self.assertTrue(wait_until(lambda: len(receiver.updates) >= 3))
+        worker.request_stop()
+        self.assertTrue(worker.wait(3000))
+
+        self.assertEqual(set(self.process.modes), {False})
+
+    def test_mode_set_before_start_is_used_from_the_first_frame(self):
+        worker = DetectionWorker(mock.Mock(), make_settings())
+        receiver = Receiver(worker)
+        worker.set_scan_zone_enabled(True)
+
+        worker.start()
+        self.assertTrue(wait_until(lambda: len(receiver.updates) >= 3))
+        worker.request_stop()
+        self.assertTrue(worker.wait(3000))
+
+        self.assertEqual(set(self.process.modes), {True})
+
+    def test_switch_while_running_keeps_camera_model_and_frame_consistency(self):
+        model = mock.Mock(name="model")
+        worker = DetectionWorker(model, make_settings())
+        receiver = Receiver(worker)
+
+        worker.start()
+        self.assertTrue(wait_until(lambda: len(receiver.updates) >= 5))
+        worker.set_scan_zone_enabled(True)
+        self.assertTrue(wait_until(lambda: any(self.update_mode(u)[0] for u in receiver.updates)))
+        updates_before_switch_back = len(receiver.updates)
+        self.assertTrue(wait_until(lambda: len(receiver.updates) >= updates_before_switch_back + 5))
+        worker.set_scan_zone_enabled(False)
+        self.assertTrue(wait_until(lambda: not self.update_mode(receiver.updates[-1])[0]))
+        worker.request_stop()
+        self.assertTrue(worker.wait(3000))
+
+        # Each update shows one mode only: the image and the detections always agree.
+        modes = []
+        for update in receiver.updates:
+            image_is_zone, detections_are_zone = self.update_mode(update)
+            self.assertEqual(image_is_zone, detections_are_zone)
+            modes.append(image_is_zone)
+
+        # Full Frame, then Scan Zone, then Full Frame again: the mode changes exactly twice.
+        changes = sum(1 for previous, current in zip(modes, modes[1:]) if previous != current)
+        self.assertEqual(changes, 2)
+
+        # The same camera, opened once, and the same model in every call: nothing was reloaded.
+        self.open_camera.assert_called_once()
+        self.warm_up_model.assert_called_once()
+        self.camera.release.assert_called_once()
+        for call in self.process_frame.call_args_list:
+            self.assertIs(call.args[0], self.camera)
+            self.assertIs(call.args[1], model)
+
+    def test_stop_after_switch_releases_camera(self):
+        worker = DetectionWorker(mock.Mock(), make_settings())
+        receiver = Receiver(worker)
+
+        worker.start()
+        self.assertTrue(wait_until(lambda: len(receiver.updates) >= 2))
+        worker.set_scan_zone_enabled(True)
+        worker.request_stop()
+
+        self.assertTrue(worker.wait(3000))
+        self.assertTrue(wait_until(lambda: receiver.finished))
+        self.camera.release.assert_called_once()
 
 
 class TestWorkerErrors(WorkerTestCase):

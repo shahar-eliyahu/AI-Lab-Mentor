@@ -4,6 +4,8 @@ import numpy as np
 from ultralytics import YOLO
 from ultralytics.engine.results import Results
 
+from src.roi import boxes_to_frame
+
 
 @dataclass(frozen=True)
 class Detection:
@@ -33,6 +35,26 @@ def detect_components(
     )
 
     return results[0]
+
+
+def result_in_frame(result: Results, frame: np.ndarray, zone: tuple[int, int, int, int]) -> Results:
+    """Turn a result for a cropped zone into a result for the whole frame.
+
+    Ultralytics already maps boxes from its letterboxed input back to the image it was given
+    (the crop). Only the zone's offset is added here, so boxes, names and drawing all refer
+    to the full frame.
+    """
+
+    # One row per box: x1, y1, x2, y2, confidence, class. Boxes.cpu().numpy() works whether the
+    # boxes are a GPU tensor (real predictions) or already a NumPy array.
+    crop_boxes = result.boxes.cpu().numpy().data
+
+    return Results(
+        orig_img=frame,
+        path=result.path,
+        names=result.names,
+        boxes=boxes_to_frame(crop_boxes, zone),
+    )
 
 
 def to_detections(result: Results) -> list[Detection]:

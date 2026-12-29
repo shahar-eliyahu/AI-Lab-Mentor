@@ -49,6 +49,7 @@ class FakeWorker(QObject):
         self.displayed_calls = 0
         self.wait_result = True
         self.wait_calls = []
+        self.scan_zone_calls = []  # every value passed to set_scan_zone_enabled
         FakeWorker.instances.append(self)
 
     def start(self):
@@ -59,6 +60,9 @@ class FakeWorker(QObject):
 
     def frame_displayed(self):
         self.displayed_calls += 1
+
+    def set_scan_zone_enabled(self, enabled):
+        self.scan_zone_calls.append(enabled)
 
     def wait(self, timeout_ms):
         self.wait_calls.append(timeout_ms)
@@ -309,6 +313,70 @@ class TestStartStop(WindowTestCase):
         self.assertEqual(self.window.system_status_label.text(), "Starting")
 
 
+class TestDetectionMode(WindowTestCase):
+    """The Full Frame / Scan Zone selector; FakeWorker records what the window sends."""
+
+    def test_selector_offers_both_modes_in_english(self):
+        texts = [self.window.mode_selector.itemText(i) for i in range(self.window.mode_selector.count())]
+
+        self.assertEqual(texts, ["Full Frame", "Scan Zone"])
+
+    def test_full_frame_is_selected_by_default(self):
+        self.assertEqual(self.window.mode_selector.currentText(), "Full Frame")
+        self.assertFalse(self.window.scan_zone_selected())
+
+    def test_start_up_mode_comes_from_the_settings(self):
+        window = MainWindow(self.model, make_settings(detection_mode="scan_zone"))
+        self.addCleanup(window.deleteLater)
+
+        self.assertEqual(window.mode_selector.currentText(), "Scan Zone")
+        self.assertTrue(window.scan_zone_selected())
+
+    def test_start_passes_the_selected_mode_before_the_thread_starts(self):
+        self.window.mode_selector.setCurrentText("Scan Zone")
+
+        worker = self.start()
+
+        self.assertEqual(worker.scan_zone_calls, [True])
+        self.assertEqual(worker.start_calls, 1)
+
+    def test_switch_while_running_goes_to_the_same_worker(self):
+        worker = self.start()
+
+        self.window.mode_selector.setCurrentText("Scan Zone")
+        self.window.mode_selector.setCurrentText("Full Frame")
+
+        self.assertEqual(worker.scan_zone_calls, [False, True, False])
+        self.assertEqual(len(FakeWorker.instances), 1)  # no new worker: camera and model untouched
+        self.assertEqual(worker.start_calls, 1)
+        self.assertEqual(worker.stop_calls, 0)
+        self.assertTrue(self.window.is_running())
+
+    def test_switch_while_idle_creates_no_worker_and_applies_at_next_start(self):
+        self.window.mode_selector.setCurrentText("Scan Zone")
+
+        self.assertEqual(FakeWorker.instances, [])
+
+        worker = self.start()
+        self.assertEqual(worker.scan_zone_calls, [True])
+
+    def test_switch_after_worker_finished_is_kept_for_the_next_start(self):
+        first = self.start()
+        self.window.stop_detection()
+        first.finished.emit()
+
+        self.window.mode_selector.setCurrentText("Scan Zone")
+        second = self.start()
+
+        self.assertEqual(first.scan_zone_calls, [False])
+        self.assertEqual(second.scan_zone_calls, [True])
+
+    def test_selector_stays_enabled_while_running(self):
+        self.start()
+
+        self.assertTrue(self.window.mode_selector.isEnabled())
+
+
 class TestFrameDisplay(WindowTestCase):
 
     def test_frame_updates_view_metrics_and_table(self):
@@ -442,20 +510,24 @@ class TestWindowWithRealWorker(unittest.TestCase):
         self.camera = mock.Mock()
         self.calls = 0
 
-        def fake_process_frame(camera, model, settings):
+        self.modes = []
+
+        def fake_process_frame(camera, model, settings, use_scan_zone=False):
             self.calls += 1
+            self.modes.append(use_scan_zone)
             time.sleep(0.005)
             frame = np.full((48, 64, 3), 50, dtype=np.uint8)
             detections = [Detection("Resistor", 0.8, (1, 1, 10, 10)), Detection("Buzzer", 0.6, (2, 2, 8, 8))]
             return FrameResult(frame, detections, inference_ms=15.0, frame_ms=25.0)
 
+        self.patched = {}
         for name, kwargs in {
             "open_camera": {"return_value": self.camera},
             "warm_up_model": {},
             "process_frame": {"side_effect": fake_process_frame},
         }.items():
             patcher = mock.patch.object(detection_worker, name, **kwargs)
-            patcher.start()
+            self.patched[name] = patcher.start()
             self.addCleanup(patcher.stop)
 
         self.window = MainWindow(mock.Mock(name="model"), make_settings())
@@ -491,6 +563,27 @@ class TestWindowWithRealWorker(unittest.TestCase):
         self.assertTrue(self.window.close())
 
         self.camera.release.assert_called_once()
+
+    def test_mode_switch_while_running_keeps_the_camera_open(self):
+        self.window.start_button.click()
+        self.assertTrue(wait_until(lambda: self.window.detections_table.rowCount() == 2))
+
+        self.window.mode_selector.setCurrentText("Scan Zone")
+        self.assertTrue(wait_until(lambda: True in self.modes))
+        self.window.mode_selector.setCurrentText("Full Frame")
+        self.assertTrue(wait_until(lambda: self.modes[-1] is False))
+
+        self.assertEqual(self.window.system_status_label.text(), "Running")
+        self.assertEqual(self.window.camera_status_label.text(), "Open")
+        self.window.stop_button.click()
+        self.assertTrue(wait_until(lambda: not self.window.is_running()))
+
+        self.patched["open_camera"].assert_called_once()
+        self.patched["warm_up_model"].assert_called_once()
+        self.camera.release.assert_called_once()
+        # Full Frame, Scan Zone, Full Frame: the frames follow the switches in order.
+        changes = sum(1 for previous, current in zip(self.modes, self.modes[1:]) if previous != current)
+        self.assertEqual(changes, 2)
 
 
 if __name__ == "__main__":

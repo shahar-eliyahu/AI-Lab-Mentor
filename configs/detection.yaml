@@ -26,3 +26,21 @@ camera:
   # Horizontally flip incoming frames to correct mirrored camera output.
   # true = flip the frame, false = preserve the original orientation.
   flip_horizontal: false
+
+detection:
+  # Where the model searches for components. The interface can switch the mode
+  # while running; this value is only the mode at start-up.
+  # full_frame = the whole camera frame (default, the original behavior)
+  # scan_zone  = only the rectangle below; it is cropped before inference
+  mode: full_frame
+
+  # Scan Zone rectangle in normalized coordinates, independent of the camera
+  # resolution: x from 0 (left edge) to 1 (right edge), y from 0 (top edge)
+  # to 1 (bottom edge). Requires x1 < x2 and y1 < y2.
+  # The default is the centered rectangle covering half the width and 60%
+  # of the height (in a 1280x720 frame: x 320-960, y 144-576 pixels).
+  scan_zone:
+    x1: 0.25
+    y1: 0.20
+    x2: 0.75
+    y2: 0.80

@@ -5,11 +5,20 @@ import yaml
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = PROJECT_ROOT / "configs" / "detection.yaml"
 
+DETECTION_MODES = ("full_frame", "scan_zone")
+SCAN_ZONE_KEYS = ("x1", "y1", "x2", "y2")
+
+
+def is_fraction(value) -> bool:
+    """Check that a value is a number (not bool) from 0 to 1, inclusive."""
+
+    return type(value) in (int, float) and 0 <= value <= 1
+
 
 def is_valid_confidence(value) -> bool:
     """Check that a confidence threshold is a number from 0 to 1, inclusive."""
 
-    return type(value) in (int, float) and 0 <= value <= 1
+    return is_fraction(value)
 
 
 def validate_model_config(model: dict) -> None:
@@ -80,6 +89,40 @@ def validate_camera_config(camera: dict) -> None:
         )
 
 
+def validate_detection_config(detection: dict) -> None:
+    """Validate the detection mode and the Scan Zone rectangle (normalized coordinates)."""
+
+    if not isinstance(detection, dict):
+        raise ValueError(f"Missing or invalid 'detection' section: {detection!r}")
+
+    mode = detection.get("mode")
+
+    if mode not in DETECTION_MODES:
+        raise ValueError(
+            f"Invalid detection.mode: {mode!r} (expected 'full_frame' or 'scan_zone')"
+        )
+
+    scan_zone = detection.get("scan_zone")
+
+    if not isinstance(scan_zone, dict):
+        raise ValueError(f"Missing or invalid 'detection.scan_zone' section: {scan_zone!r}")
+
+    for key in SCAN_ZONE_KEYS:
+        value = scan_zone.get(key)
+
+        if not is_fraction(value):
+            raise ValueError(
+                f"Invalid detection.scan_zone.{key}: {value!r} (expected a number from 0 to 1)"
+            )
+
+    # The left edge must be left of the right edge, and the top above the bottom.
+    if scan_zone["x1"] >= scan_zone["x2"] or scan_zone["y1"] >= scan_zone["y2"]:
+        raise ValueError(
+            f"Invalid detection.scan_zone: {scan_zone!r} "
+            "(expected x1 < x2 and y1 < y2, so that the zone is not empty)"
+        )
+
+
 def validate_config(config: dict) -> None:
     """Validate the complete detection configuration."""
 
@@ -89,6 +132,7 @@ def validate_config(config: dict) -> None:
     validate_model_config(config.get("model"))
     validate_inference_config(config.get("inference"))
     validate_camera_config(config.get("camera"))
+    validate_detection_config(config.get("detection"))
 
 
 def load_config(config_path: Path = CONFIG_PATH) -> dict:

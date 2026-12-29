@@ -20,6 +20,10 @@ VALID_CONFIG = {
         "index": 0,
         "flip_horizontal": False,
     },
+    "detection": {
+        "mode": "full_frame",
+        "scan_zone": {"x1": 0.25, "y1": 0.2, "x2": 0.75, "y2": 0.8},
+    },
 }
 
 REGISTRY_COLUMNS = ["model_id", "weights_path", "sha256", "val_best_f1_conf"]
@@ -96,6 +100,8 @@ def make_settings(**changes):
         "device": "cpu",
         "camera_index": 0,
         "flip_horizontal": False,
+        "detection_mode": "full_frame",
+        "scan_zone": (0.25, 0.2, 0.75, 0.8),
     }
     values.update(changes)
     return DetectionSettings(**values)

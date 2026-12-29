@@ -41,7 +41,7 @@ class TestTopLevelStructure(unittest.TestCase):
                     validate_config(value)
 
     def test_each_section_is_required(self):
-        for section in ("model", "inference", "camera"):
+        for section in ("model", "inference", "camera", "detection"):
             with self.subTest(section=section):
                 config = make_config()
                 del config[section]
@@ -49,7 +49,7 @@ class TestTopLevelStructure(unittest.TestCase):
                     validate_config(config)
 
     def test_section_must_be_a_dictionary(self):
-        for section in ("model", "inference", "camera"):
+        for section in ("model", "inference", "camera", "detection"):
             with self.subTest(section=section):
                 config = make_config()
                 config[section] = "not a section"
@@ -231,6 +231,98 @@ class TestCameraSection(unittest.TestCase):
                     validate_config(config)
 
 
+class TestDetectionSection(unittest.TestCase):
+    """detection.mode and the normalized Scan Zone rectangle."""
+
+    def config_with_zone(self, **zone_changes):
+        config = make_config()
+        config["detection"]["scan_zone"].update(zone_changes)
+        return config
+
+    def test_valid_detection_section(self):
+        for mode in ("full_frame", "scan_zone"):
+            with self.subTest(mode=mode):
+                config = make_config()
+                config["detection"]["mode"] = mode
+                validate_config(config)
+
+    def test_invalid_mode(self):
+        for value in ("Full Frame", "roi", "", None, True, 1):
+            with self.subTest(value=value):
+                config = make_config()
+                config["detection"]["mode"] = value
+                with self.assertRaises(ValueError):
+                    validate_config(config)
+
+    def test_whole_frame_and_integer_edges_are_accepted(self):
+        validate_config(self.config_with_zone(x1=0, y1=0, x2=1, y2=1))
+        validate_config(self.config_with_zone(x1=0.0, y1=0.0, x2=1.0, y2=1.0))
+
+    def test_invalid_coordinate_types(self):
+        for value in ("0.5", None, True, False, [0.5], {"value": 0.5}):
+            for key in ("x1", "y1", "x2", "y2"):
+                with self.subTest(key=key, value=value):
+                    with self.assertRaises(ValueError):
+                        validate_config(self.config_with_zone(**{key: value}))
+
+    def test_coordinates_outside_0_to_1(self):
+        for value in (-0.01, 1.01, -1, 2, float("nan"), float("inf")):
+            for key in ("x1", "y1", "x2", "y2"):
+                with self.subTest(key=key, value=value):
+                    with self.assertRaises(ValueError):
+                        validate_config(self.config_with_zone(**{key: value}))
+
+    def test_empty_or_inverted_rectangles(self):
+        cases = [
+            {"x1": 0.5, "x2": 0.5},    # zero width
+            {"y1": 0.4, "y2": 0.4},    # zero height
+            {"x1": 0.8, "x2": 0.2},    # left edge right of the right edge
+            {"y1": 0.9, "y2": 0.1},    # top edge below the bottom edge
+        ]
+        for changes in cases:
+            with self.subTest(changes=changes):
+                with self.assertRaises(ValueError) as context:
+                    validate_config(self.config_with_zone(**changes))
+                self.assertIn("x1 < x2 and y1 < y2", str(context.exception))
+
+    def test_missing_fields(self):
+        for key in ("x1", "y1", "x2", "y2"):
+            with self.subTest(key=key):
+                config = make_config()
+                del config["detection"]["scan_zone"][key]
+                with self.assertRaises(ValueError) as context:
+                    validate_config(config)
+                self.assertIn(f"detection.scan_zone.{key}", str(context.exception))
+
+        for key in ("mode", "scan_zone"):
+            with self.subTest(key=key):
+                config = make_config()
+                del config["detection"][key]
+                with self.assertRaises(ValueError):
+                    validate_config(config)
+
+    def test_scan_zone_must_be_a_mapping(self):
+        for value in ([0.25, 0.2, 0.75, 0.8], "center", None):
+            with self.subTest(value=value):
+                config = make_config()
+                config["detection"]["scan_zone"] = value
+                with self.assertRaises(ValueError):
+                    validate_config(config)
+
+    def test_messages_name_the_setting_and_value(self):
+        with self.assertRaises(ValueError) as context:
+            validate_config(self.config_with_zone(x2=1.5))
+        self.assertIn("detection.scan_zone.x2", str(context.exception))
+        self.assertIn("1.5", str(context.exception))
+
+        config = make_config()
+        config["detection"]["mode"] = "roi"
+        with self.assertRaises(ValueError) as context:
+            validate_config(config)
+        self.assertIn("detection.mode", str(context.exception))
+        self.assertIn("'roi'", str(context.exception))
+
+
 class TestLoadConfigFromFile(unittest.TestCase):
     """load_config(config_path) reads a temporary file (CR-10)."""
 
@@ -257,10 +349,15 @@ class TestLoadConfigFromFile(unittest.TestCase):
             "camera:\n"
             "  index: 1\n"
             "  flip_horizontal: true\n"
+            "detection:\n"
+            "  mode: scan_zone\n"
+            "  scan_zone: {x1: 0.1, y1: 0.2, x2: 0.9, y2: 0.8}\n"
         )
         self.assertEqual(config["model"]["id"], "yolo26s_v1")
         self.assertEqual(config["inference"]["confidence"], 0.3)
         self.assertIs(config["camera"]["flip_horizontal"], True)
+        self.assertEqual(config["detection"]["mode"], "scan_zone")
+        self.assertEqual(config["detection"]["scan_zone"]["x2"], 0.9)
 
     def test_empty_file(self):
         with self.assertRaises(ValueError):
@@ -293,7 +390,8 @@ class TestLoadConfigFromFile(unittest.TestCase):
         self.config_path.write_text(
             "model: {id: yolo26n_v1, registry: models/model_registry.csv}\n"
             "inference: {confidence: auto, image_size: 640, device: auto}\n"
-            "camera: {index: 0, flip_horizontal: false}\n",
+            "camera: {index: 0, flip_horizontal: false}\n"
+            "detection: {mode: full_frame, scan_zone: {x1: 0.25, y1: 0.2, x2: 0.75, y2: 0.8}}\n",
             encoding="utf-8",
         )
         self.assertEqual(load_config(str(self.config_path))["model"]["id"], "yolo26n_v1")
