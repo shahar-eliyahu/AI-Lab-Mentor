@@ -1,30 +1,21 @@
-"""Tests for the video loop in main.py.
+"""Tests for main.py (application entry point).
 
-Every function main() calls is mocked where main.py imported it: no model is
-loaded, no camera is opened and no window is shown.
+QApplication, the error dialog and the window are mocked: no window is shown.
 """
 
 import unittest
 from unittest import mock
 
-import numpy as np
-
 import main
 from helpers import make_config
 
-ESC = 27
-NO_KEY = 255
 
-
-class TestMainLoop(unittest.TestCase):
+class TestMainStartup(unittest.TestCase):
 
     def setUp(self):
         self.config = make_config()
-        self.frame = np.zeros((4, 6, 3), dtype=np.uint8)
-        self.camera = mock.Mock()
-
-        model = mock.Mock()
-        model.names = {i: f"class_{i}" for i in range(61)}
+        self.model = mock.Mock(name="model")
+        self.model.names = {i: f"class_{i}" for i in range(61)}
         self.model_record = {
             "model_id": "yolo26n_v1",
             "weights_path": "models/yolo26n_v1.pt",
@@ -33,19 +24,18 @@ class TestMainLoop(unittest.TestCase):
 
         self.mocks = {}
         targets = {
+            "QApplication": {},
+            "QMessageBox": {},
+            "MainWindow": {},
             "load_config": {"return_value": self.config},
-            "load_model": {"return_value": (model, self.model_record, 0.422, "cpu")},
-            "open_camera": {"return_value": self.camera},
-            "read_frame": {"return_value": self.frame},
-            "create_window": {},
-            "show_frame": {"return_value": NO_KEY},
-            "is_window_open": {"return_value": True},
-            "close_windows": {},
+            "load_model": {"return_value": (self.model, self.model_record, 0.422, "cpu")},
         }
         for name, kwargs in targets.items():
             patcher = mock.patch.object(main, name, **kwargs)
             self.mocks[name] = patcher.start()
             self.addCleanup(patcher.stop)
+
+        self.mocks["QApplication"].return_value.exec.return_value = 0
 
         print_patcher = mock.patch("builtins.print")
         self.print = print_patcher.start()
@@ -55,109 +45,30 @@ class TestMainLoop(unittest.TestCase):
         lines = [" ".join(str(part) for part in call.args) for call in self.print.call_args_list]
         return "\n".join(lines)
 
-    def assert_resources_released(self):
-        self.camera.release.assert_called_once()
-        self.mocks["close_windows"].assert_called_once()
+    def test_loads_model_once_and_shows_window(self):
+        exit_code = main.main()
 
-    def test_quit_keys(self):
-        for key in (ord("q"), ord("Q"), ESC):
-            with self.subTest(key=key):
-                self.camera.reset_mock()
-                self.mocks["close_windows"].reset_mock()
-                self.mocks["show_frame"].return_value = key
+        self.assertEqual(exit_code, 0)
+        self.mocks["load_model"].assert_called_once_with(self.config)
+        self.mocks["MainWindow"].assert_called_once()
+        self.mocks["MainWindow"].return_value.show.assert_called_once()
+        self.mocks["QApplication"].return_value.exec.assert_called_once()
 
-                main.main()
-
-                self.assert_resources_released()
-
-    def test_other_keys_keep_running_until_quit(self):
-        self.mocks["show_frame"].side_effect = [NO_KEY, ord("a"), ord("w"), ord("q")]
-
-        main.main()
-
-        self.assertEqual(self.mocks["show_frame"].call_count, 4)
-        self.assert_resources_released()
-
-    def test_window_closed_with_x(self):
-        self.mocks["is_window_open"].side_effect = [True, True, False]
-
-        main.main()
-
-        self.assertEqual(self.mocks["show_frame"].call_count, 3)
-        self.assert_resources_released()
-
-    def test_quit_key_exits_without_checking_window(self):
-        self.mocks["show_frame"].return_value = ESC
-
-        main.main()
-
-        self.mocks["is_window_open"].assert_not_called()
-
-    def test_window_created_once_from_first_frame(self):
-        self.mocks["show_frame"].side_effect = [NO_KEY, ord("q")]
-
-        main.main()
-
-        self.mocks["create_window"].assert_called_once_with(self.frame)
-        # One read for the window size, then one per loop iteration.
-        self.assertEqual(self.mocks["read_frame"].call_count, 3)
-
-    def test_camera_settings_come_from_config(self):
+    def test_window_receives_model_and_resolved_settings(self):
         self.config["camera"] = {"index": 2, "flip_horizontal": True}
-        self.mocks["show_frame"].return_value = ord("q")
 
         main.main()
 
-        self.mocks["open_camera"].assert_called_once_with(2)
-        for call in self.mocks["read_frame"].call_args_list:
-            self.assertEqual(call.args, (self.camera, True))
-
-    def test_read_failure_in_loop_still_releases(self):
-        self.mocks["read_frame"].side_effect = [self.frame, self.frame, RuntimeError("read failed")]
-
-        with self.assertRaises(RuntimeError):
-            main.main()
-
-        self.assert_resources_released()
-
-    def test_first_read_failure_still_releases(self):
-        self.mocks["read_frame"].side_effect = RuntimeError("read failed")
-
-        with self.assertRaises(RuntimeError):
-            main.main()
-
-        self.mocks["create_window"].assert_not_called()
-        self.assert_resources_released()
-
-    def test_keyboard_interrupt_still_releases(self):
-        self.mocks["show_frame"].side_effect = KeyboardInterrupt
-
-        with self.assertRaises(KeyboardInterrupt):
-            main.main()
-
-        self.assert_resources_released()
-
-    def test_camera_open_failure_stops_before_window(self):
-        self.mocks["open_camera"].side_effect = RuntimeError("Cannot open camera: 0")
-
-        with self.assertRaises(RuntimeError):
-            main.main()
-
-        self.mocks["read_frame"].assert_not_called()
-        self.mocks["create_window"].assert_not_called()
-
-    def test_model_failure_stops_before_camera(self):
-        self.mocks["load_model"].side_effect = ValueError("SHA-256 mismatch")
-
-        with self.assertRaises(ValueError):
-            main.main()
-
-        self.mocks["open_camera"].assert_not_called()
+        model, settings = self.mocks["MainWindow"].call_args.args
+        self.assertIs(model, self.model)
+        self.assertEqual(settings.model_id, "yolo26n_v1")
+        self.assertEqual(settings.confidence, 0.422)
+        self.assertEqual(settings.image_size, 640)
+        self.assertEqual(settings.device, "cpu")
+        self.assertEqual(settings.camera_index, 2)
+        self.assertIs(settings.flip_horizontal, True)
 
     def test_startup_summary_with_auto_confidence(self):
-        # CR-08: model and settings are printed before the camera opens.
-        self.mocks["show_frame"].return_value = ord("q")
-
         main.main()
 
         text = self.printed_text()
@@ -177,35 +88,43 @@ class TestMainLoop(unittest.TestCase):
 
     def test_startup_summary_with_manual_confidence(self):
         self.config["inference"]["confidence"] = 0.5
-        model = self.mocks["load_model"].return_value[0]
-        self.mocks["load_model"].return_value = (model, self.model_record, 0.5, "cpu")
-        self.mocks["show_frame"].return_value = ord("q")
+        self.mocks["load_model"].return_value = (self.model, self.model_record, 0.5, "cpu")
 
         main.main()
 
         self.assertIn("Confidence: 0.5 - manual (configs/detection.yaml)", self.printed_text())
 
-    def test_startup_summary_printed_before_camera_opens(self):
+    def test_summary_printed_before_window_is_created(self):
         order = []
         self.print.side_effect = lambda *args: order.append("print")
-        self.mocks["open_camera"].side_effect = lambda index: order.append("camera") or self.camera
-        self.mocks["show_frame"].return_value = ord("q")
+        self.mocks["MainWindow"].side_effect = lambda *args: order.append("window") or mock.Mock()
 
         main.main()
 
-        self.assertLess(order.index("print"), order.index("camera"))
-        self.assertNotIn("print", order[order.index("camera"):])
+        self.assertEqual(order[-1], "window")
+        self.assertIn("print", order[:-1])
 
-    def test_model_is_loaded_but_not_used_in_loop(self):
-        # Documents the current stage: YOLO inference is not connected to the loop.
-        model = self.mocks["load_model"].return_value[0]
-        self.mocks["show_frame"].side_effect = [NO_KEY, ord("q")]
+    def test_startup_failure_shows_dialog_and_no_window(self):
+        self.mocks["load_model"].side_effect = ValueError("SHA-256 mismatch")
 
-        main.main()
+        exit_code = main.main()
 
-        model.assert_not_called()
-        model.predict.assert_not_called()
-        model.track.assert_not_called()
+        self.assertEqual(exit_code, 1)
+        self.mocks["QMessageBox"].critical.assert_called_once()
+        message = self.mocks["QMessageBox"].critical.call_args.args[2]
+        self.assertIn("ValueError: SHA-256 mismatch", message)
+        self.mocks["MainWindow"].assert_not_called()
+        self.mocks["QApplication"].return_value.exec.assert_not_called()
+
+    def test_config_failure_shows_dialog_and_no_model_is_loaded(self):
+        self.mocks["load_config"].side_effect = FileNotFoundError("configs/detection.yaml")
+
+        exit_code = main.main()
+
+        self.assertEqual(exit_code, 1)
+        self.assertIn("FileNotFoundError", self.mocks["QMessageBox"].critical.call_args.args[2])
+        self.mocks["load_model"].assert_not_called()
+        self.mocks["MainWindow"].assert_not_called()
 
 
 if __name__ == "__main__":

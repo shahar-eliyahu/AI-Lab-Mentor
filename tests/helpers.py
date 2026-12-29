@@ -55,3 +55,47 @@ def write_fake_weights(path: Path, content: bytes = b"fake weights") -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(content)
     return path
+
+
+def qt_app():
+    """One QApplication for all Qt tests, without a visible window (offscreen platform)."""
+
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+    from PySide6.QtWidgets import QApplication
+    return QApplication.instance() or QApplication([])
+
+
+def wait_until(condition, timeout_s: float = 3.0) -> bool:
+    """Process Qt events until condition() is true or the timeout passes."""
+
+    import time
+    from PySide6.QtWidgets import QApplication
+
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        QApplication.processEvents()
+        if condition():
+            return True
+        time.sleep(0.005)
+
+    QApplication.processEvents()
+    return condition()
+
+
+def make_settings(**changes):
+    """DetectionSettings for tests (CPU, camera 0)."""
+
+    from src.pipeline import DetectionSettings
+
+    values = {
+        "model_id": "yolo26n_v1",
+        "confidence": 0.422,
+        "image_size": 640,
+        "device": "cpu",
+        "camera_index": 0,
+        "flip_horizontal": False,
+    }
+    values.update(changes)
+    return DetectionSettings(**values)

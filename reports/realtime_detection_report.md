@@ -1,12 +1,24 @@
-# Real-Time Detection: Initial Infrastructure Report
+# Real-Time Detection Report
 
-**Date:** 2026-12-29
-**Scope:** code written after commit `289e493` (not committed yet): `src/`, `main.py`, the
-`camera` section of `configs/detection.yaml`, and `tests/`.
-**Status:** camera capture, display and model loading work. **YOLO inference is not yet connected
-to the video loop.** The model is loaded and verified at startup, but no frame is passed to it.
-**Update 2026-12-29:** review findings CR-01 and CR-05 to CR-10 are fixed (section 7). The other
-findings stay open for later development.
+**Last updated:** 2026-12-29
+
+| Part | Commit | Status |
+|---|---|---|
+| Infrastructure: configuration, model loading, camera, OpenCV window (removed later), tests | `9036a2c` (pushed) | Complete; review fixes CR-01, CR-05 to CR-10 included |
+| Inference in the video loop: `detector.py`, `pipeline.py` | not committed | Written by the user; detection works in the user's manual camera test |
+| Desktop interface (PySide6), shared frame processing, performance measurement | not committed | Implemented after the review (CR-16 to CR-20); manual check pending (section 8.4) |
+| Single entry point: the desktop interface in `main.py`; OpenCV window removed | not committed | Works with the real camera (user, section 8.3) |
+| Interface readability: resizable panel (splitter), larger text, metric tiles, clearer table | not committed | 166 automated tests pass (section 8.1); manual look pending (section 8.4) |
+
+**YOLO inference is connected to the video loop.** The PySide6 desktop interface is the only
+interface of the system, and it has one run command, from the project root:
+
+```
+python main.py
+```
+
+The earlier OpenCV window (the development tool) and the separate `gui.py` entry point were removed
+(2026-12-29, user decision): see section 2.
 
 ## Contents
 
@@ -14,283 +26,424 @@ findings stay open for later development.
 2. [Folder and Module Structure](#2-folder-and-module-structure)
 3. [Function Responsibilities](#3-function-responsibilities)
 4. [Data Flow](#4-data-flow)
-5. [Configuration and Model Management](#5-configuration-and-model-management)
-6. [Testing](#6-testing)
-7. [Code Review Findings](#7-code-review-findings)
-8. [Limitations and Next Tasks](#8-limitations-and-next-tasks)
+5. [Desktop Interface](#5-desktop-interface)
+6. [Performance Measurement](#6-performance-measurement)
+7. [Configuration and Model Management](#7-configuration-and-model-management)
+8. [Testing](#8-testing)
+9. [Code Review Findings](#9-code-review-findings)
+10. [Limitations and Next Tasks](#10-limitations-and-next-tasks)
 
 ## 1. Objective
 
-This stage builds the skeleton of the real-time application around the selected model
-(`yolo26n_v1`, see `reports/modeling_report.md`). The skeleton covers four steps:
+The goal is to run the selected model (`yolo26n_v1`, see `reports/modeling_report.md`) live on
+camera frames. Every run should be traceable: which model, which weights and which settings.
+The work builds the parts the later MVP will need:
 
-- load and validate the configuration;
-- find the active model in the registry, verify its weights and load it;
-- open the camera and read frames, with an optional horizontal flip;
-- show the frames in a window until the user quits with Q, Esc or the window's X button.
+- load and validate the configuration; find the active model in the registry, verify its weights
+  and load it **once**;
+- capture frames, detect components and draw boxes, names and confidence scores;
+- a desktop interface that stays responsive during inference and shows the model settings, the
+  measured speed and the current detections.
 
-Object detection on the frames, drawing boxes and assembly guidance are **not part of this
-stage**.
+Not part of this stage: tracking, hand detection, changing the threshold at run time, an AI
+assistant, ESP32 integration, and saving images, video or results. Assembly guidance is not part
+of it either.
 
 ## 2. Folder and Module Structure
 
 ```
 AI-Lab-Mentor/
-├── main.py                  Entry point: startup and the video loop
-├── configs/
-│   └── detection.yaml       Active model, inference and camera settings
+├── main.py                    The only entry point: loads the model, opens the desktop window
+├── configs/detection.yaml     Active model, inference and camera settings
 ├── models/
-│   ├── model_registry.csv   Available models: weights path, SHA-256, metrics
-│   ├── README.md            Registry guide and the required loader behavior
-│   └── *.pt                 Weights (git-ignored)
-├── src/
-│   ├── __init__.py          Empty; makes src a package
-│   ├── config_loader.py     Reads and validates detection.yaml
-│   ├── model_loader.py      Registry lookup, SHA-256 check, confidence, device, YOLO loading
-│   ├── camera.py            Opens the camera and reads frames
-│   ├── visualizer.py        OpenCV window: create, show, check, close
-│   └── detector.py          Empty placeholder for the future inference code
-└── tests/
-    ├── helpers.py           Shared test helpers (valid config, temporary registry and weights)
-    ├── test_config_loader.py
-    ├── test_model_loader.py
-    ├── test_camera.py
-    ├── test_visualizer.py
-    └── test_main.py
+│   ├── model_registry.csv     Available models: weights path, SHA-256, metrics
+│   ├── README.md              Registry guide and the required loader behavior
+│   └── *.pt                   Weights (git-ignored)
+├── src/                       No Qt imports anywhere in src/ except src/ui/
+│   ├── config_loader.py       Reads and validates detection.yaml
+│   ├── model_loader.py        Registry lookup, SHA-256 check, confidence, device, YOLO loading
+│   ├── camera.py              Opens the camera and reads frames
+│   ├── detector.py            Inference on one frame; Detection dataclass
+│   ├── visualizer.py          Drawing (draw_detections)
+│   ├── pipeline.py            DetectionSettings, FrameResult, build_settings, warm_up_model, process_frame
+│   ├── performance.py         FpsMeter, RollingAverage
+│   └── ui/
+│       ├── detection_worker.py  QThread that runs process_frame; FrameUpdate; to_qimage
+│       └── main_window.py       Main window: video view, information panel, Start / Stop
+└── tests/                     unittest, 166 tests (section 8)
 ```
 
-Dependencies, all already installed: PyYAML 6.0.5, OpenCV (`opencv-python` 5.1.0), NumPy 2.5.5,
-PyTorch 2.11.0+cu128 and Ultralytics 8.4.244, on Python 3.12.2.
+**Dependencies:**
+- PySide6 6.12.1 (Qt 6.12.1), new. It is installed together with `PySide6_Addons`,
+  `PySide6_Essentials`, `shiboken6` and the two packages it requires itself, `PySide6_Pdf` and
+  `PySide6_WebEngine`.
+- Existing: PyYAML 6.0.5, `opencv-python` 5.1.0, NumPy 2.5.5, PyTorch 2.11.0+cu128 and
+  Ultralytics 8.4.244, on Python 3.12.2.
+
+`requirements.txt` was converted from UTF-16 to UTF-8. All 124 earlier entries are unchanged, and
+the 6 PySide6 entries were added, for 130 in total.
+
+**Dependency direction:**
+- `src/ui/` → `src/pipeline.py` → `camera`, `detector`, `visualizer`.
+- The pipeline and the detector do not know that a desktop interface exists.
+
+**Simplification to one entry point (2026-12-29).** The desktop interface became the main and
+only interface, so, following KISS, DRY and YAGNI:
+
+- The interface startup moved from `gui.py` to `main.py`, and `gui.py` was deleted.
+- The OpenCV display loop `run_detection_pipeline` and the constant `QUIT_KEYS` were removed from
+  `pipeline.py`.
+- The OpenCV window functions `create_window`, `show_frame`, `is_window_open` and `close_windows`
+  were removed from `visualizer.py`.
+
+These were checked with a search before removal: nothing else used them. Kept, because the
+interface needs them: `draw_detections`, `process_frame`, `warm_up_model`, `build_settings`, the
+camera functions and the startup summary in the console (rule 7 in `models/README.md`). The
+interface design, the detection behavior and the model settings are unchanged.
 
 ## 3. Function Responsibilities
 
-| Module | Function | Responsibility | Errors raised |
-|---|---|---|---|
-| `config_loader` | `PROJECT_ROOT`, `CONFIG_PATH` | Project root (parent of `src/`) and the default config path | - |
-| | `is_valid_confidence` | The only definition of the confidence range: a number (not bool) from 0 to 1, inclusive. Used for the config value and the registry value | - |
-| | `validate_model_config` | `id` and `registry` are non-empty strings | `ValueError` |
-| | `validate_inference_config` | `confidence` is `"auto"` or a number in [0, 1]; `image_size` is a positive int; `device` is `"auto"`, `"cpu"` or a digit string | `ValueError` |
-
-Every validation message names the setting, shows the invalid value and says what is expected.
-For example: `Invalid inference.confidence: 1.5 (expected 'auto' or a number from 0 to 1)`.
+**Configuration and model** (unchanged since `9036a2c`)
 
 | Module | Function | Responsibility | Errors raised |
 |---|---|---|---|
-| | `validate_camera_config` | `index` is an int ≥ 0; `flip_horizontal` is a bool | `ValueError` |
-| | `validate_config` | Top level is a dict; validates the three sections | `ValueError` |
-| | `load_config(config_path=CONFIG_PATH)` | Reads the given YAML file (default `configs/detection.yaml`) with `yaml.safe_load`, validates it, returns the dict | `FileNotFoundError`, `yaml.YAMLError`, `ValueError` |
-| `model_loader` | `get_model_record` | Reads the registry (`utf-8-sig`, so files with a BOM are also read). Exactly one row with `model_id` must match; separate messages for a missing ID (with the available IDs) and a duplicate ID (with the count) | `ValueError`, `FileNotFoundError`, `KeyError` |
-| | `verify_weights` | Weights file exists; its SHA-256 equals the registry value (the mismatch message shows both hashes); returns the absolute path | `FileNotFoundError`, `ValueError` |
-| | `resolve_confidence` | A number → range check, used as given; `auto` → `val_best_f1_conf` from the registry, which must be a number from 0 to 1. Otherwise the error names the model and the cell and asks for a manual value | `ValueError` |
-| | `resolve_device` | `auto` → `cuda:0` or `cpu`; `cpu`; digit → `cuda:<n>` if CUDA and that GPU exist (message gives the GPU count) | `RuntimeError`, `ValueError` |
-| | `load_model` | Runs the four steps in order, then `YOLO(path)` and `.to(device)`; returns `(model, model_record, confidence, device)` | as above |
-| `camera` | `open_camera` | `cv2.VideoCapture(index)`; releases and raises if it did not open | `RuntimeError` |
-| | `read_frame` | Reads one frame; flips it horizontally if requested | `RuntimeError` |
-| `visualizer` | `create_window` | Resizable window (`WINDOW_NORMAL`) at the frame's size | - |
-| | `show_frame` | `imshow`, then `waitKey(delay)`; returns the key code masked to 8 bits | - |
-| | `is_window_open` | `WND_PROP_VISIBLE ≥ 1`; `False` if the window no longer exists | - |
-| | `close_windows` | `destroyAllWindows` | - |
-| `main` | `print_startup_summary` | Prints model ID, weights path, short SHA-256, confidence and its source (auto or manual), image size, device, number of classes, camera settings | - |
-| | `main` | Startup, summary, video loop, release in `finally` | propagates |
+| `config_loader` | `is_valid_confidence` | The only definition of the confidence range: a number (not bool) from 0 to 1, inclusive | - |
+| | `validate_*_config`, `validate_config` | Validate the `model`, `inference` and `camera` sections; every message names the setting and the value | `ValueError` |
+| | `load_config(config_path=CONFIG_PATH)` | Reads and validates the YAML file (default `configs/detection.yaml`) | `FileNotFoundError`, `yaml.YAMLError`, `ValueError` |
+| `model_loader` | `get_model_record` | Registry (`utf-8-sig`); exactly one row per `model_id`; separate messages for missing and duplicate IDs | `ValueError`, `FileNotFoundError`, `KeyError` |
+| | `verify_weights` | Weights exist and match the registry SHA-256 | `FileNotFoundError`, `ValueError` |
+| | `resolve_confidence`, `resolve_device` | `auto` or manual threshold; `auto`, `cpu` or GPU index | `ValueError`, `RuntimeError` |
+| | `load_model` | The steps above, then `YOLO(path).to(device)`; returns `(model, model_record, confidence, device)` | as above |
+
+**Frames and detection**
+
+| Module | Function / class | Responsibility |
+|---|---|---|
+| `camera` | `open_camera`, `read_frame` | Open (release on failure); read one frame, optional horizontal flip |
+| `detector` | `Detection` (frozen dataclass) | `class_name`, `confidence`, `box` (x1, y1, x2, y2 in pixels), with no Ultralytics types |
+| | `detect_components` | `model.predict(source, conf, imgsz, device, verbose=False, save=False)`; returns the first `Results` |
+| | `to_detections` | `Results` → list of `Detection`, highest confidence first |
+| `visualizer` | `draw_detections` | `result.plot()`: boxes, names and confidence on a copy of the frame |
+| `pipeline` | `DetectionSettings` (frozen dataclass) | Resolved settings: model ID, confidence, image size, device, camera index, flip |
+| | `FrameResult` (frozen dataclass) | `annotated_frame`, `detections`, `inference_ms`, `frame_ms` |
+| | `build_settings` | Config, registry record and resolved values → `DetectionSettings` |
+| | `warm_up_model` | One inference on a blank image of `image_size` |
+| | **`process_frame`** | **The single per-frame logic:** read → detect → convert → draw, with timing. Used by the desktop worker |
+| `performance` | `FpsMeter` | Frame rate over the last 30 frames; the clock can be injected for tests |
+| | `RollingAverage` | Mean of the last 30 values |
+
+**Desktop interface**
+
+| Module | Function / class | Responsibility |
+|---|---|---|
+| `ui.detection_worker` | `DetectionWorker(QThread)` | In `run()`: warm-up, open the camera, `process_frame` loop with measurements, release in `finally`. Signals `frame_ready(FrameUpdate)`, `status_changed(str)`, `error_occurred(str)`, and QThread's own `finished` |
+| | `request_stop`, `frame_displayed` | Non-blocking stop request; acknowledgement from the interface that it showed the last frame |
+| | `FrameUpdate` (frozen dataclass) | One frame as a `QImage` together with its detections and metrics |
+| | `to_qimage` | BGR NumPy frame → `QImage` that owns a copy of the pixels |
+| `ui.main_window` | `MainWindow` | Starts and stops one worker, shows frames, metrics, detections and status, handles closing |
+| | `VideoView` | Shows the latest frame scaled to the widget, keeping the aspect ratio |
+| | `format_number` | Measurement as text, `—` when not yet available |
+| `main` | `main` | `QApplication`, `load_config` and `load_model` **once**, error dialog on failure, console summary, `build_settings`, `MainWindow` |
+| | `print_startup_summary` | Prints the model, weights, short hash, confidence and its source, image size, device, classes and camera (rule 7) |
 
 ## 4. Data Flow
 
 ```
-configs/detection.yaml ──load_config(path)──► config (dict, validated)
-                                           │
-              models/model_registry.csv ◄──┤ model.id
-                         │                 │
-             get_model_record ──► record ──┼─► verify_weights ──► weights path (hash checked)
-                                           ├─► resolve_confidence ──► confidence (float)
-                                           └─► resolve_device ──► "cuda:0" | "cpu"
-                                                     │
-                                     YOLO(path).to(device) ──► model   (loaded, NOT used yet)
-                                                     │
-                     print_startup_summary(config, model, record, confidence, device)
+configs/detection.yaml ─► load_config ─► config
+models/model_registry.csv ─► load_model(config) ─► model, record, confidence, device     (once)
+                                     │
+                  build_settings ─► DetectionSettings (immutable)
+                                     │
+                                     │
+             main.py: MainWindow ── Start ──► DetectionWorker (QThread)
+                                                │ warm_up_model
+                                                │ open_camera
+                     process_frame(camera, model, settings) ◄─┘ loop until Stop
+                           read_frame ─► detect_components ─► to_detections, draw_detections
+                           └─► FrameResult(annotated_frame, detections, inference_ms, frame_ms)
 
-camera.index ──open_camera──► VideoCapture
-                                  │
-             ┌──────── loop ──────┤
-             │      read_frame(flip_horizontal) ──► frame
-             │      show_frame(frame) ──► key
-             │      key in {q, Q, Esc}  or  window closed (X) ──► exit
-             └────────────────────┘
-finally: camera.release(), close_windows()
+Worker → interface (queued Qt signal, at most one frame waiting):
+   FrameUpdate(QImage, detections, mean inference ms, mean frame ms, processing FPS)
+   MainWindow: show image + metrics + table from the same update ─► worker.frame_displayed()
 ```
 
-Startup is fail-fast. The model is verified and loaded before the camera opens. Any error in the
-configuration, the registry or the weights stops the program before a camera or window exists. The
-loop checks the window right after `waitKey` and before the next `imshow`, so a window closed with
-X is not recreated.
+## 5. Desktop Interface
 
-## 5. Configuration and Model Management
+**Layout (dark theme, all text in English)**
 
-`configs/detection.yaml` remains the single source of truth for the active model:
+- **Left:** a large video view. The frame is scaled to the available space and keeps the camera's
+  aspect ratio, also while the window or the splitter is resized. Before the first frame it shows
+  "Press Start to open the camera".
+- **Between them, a `QSplitter`:** drag the handle to change the width of the two panels. The
+  information panel opens at 440 px and can be dragged from 360 to 720 px. Neither panel can be
+  collapsed, and extra window width goes to the video.
+- **Right**, the information panel, from top to bottom. It scrolls vertically if the window is too
+  short:
+  - **Start** and **Stop** buttons;
+  - **Model:** Model ID, Device, Confidence threshold, Image size;
+  - **Status:** System (Idle, Starting, Warming up, Opening camera, Running, Stopping, Stopped,
+    Error) and Camera (Closed, Opening, Open), colored by state, with a line for error messages;
+  - **Performance:** four tiles, Processing FPS, Display FPS, Inference latency and Frame time,
+    each a small caption over a large value (28 px, bold);
+  - **Detections:** number of components in the frame and a table of Component and Confidence,
+    highest first. Rows are 34 px with alternating colors and no grid lines. Confidence is
+    right-aligned under a right-aligned header, and a long name is cut with "…" and shown in
+    full in its tooltip.
+- **Text:** body text 15 px (was 13), group titles and table headers 13–14 px in a muted color;
+  dark scroll bars to match the theme.
+- **Size:** the window can be resized freely. It opens at 1280 × 760 and the minimum is 820 × 520.
+- **Readability change (2026-12-29):** only `src/ui/main_window.py` changed (layout, stylesheet,
+  table settings). Detection, measurement, camera handling and the worker thread are unchanged,
+  and so are the names of the widgets and the values they show.
 
-| Key | Value | Used by |
+**Engineering decisions**
+
+| Requirement | Solution |
+|---|---|
+| Model loaded once | `main.py` loads it before the window opens; every Start reuses the same object. Only one thread uses it at a time |
+| Interface does not freeze | Camera reads and inference run in `DetectionWorker` (a `QThread`). Qt signals carry the results to the interface thread. `QPixmap` is created only in the interface thread |
+| One camera at a time | Start is disabled from the moment it is clicked until the worker's `finished` signal (camera released). A second `start_detection()` is ignored while a worker exists |
+| No queue build-up | The worker sends a frame only after the interface called `frame_displayed()` for the previous one, so at most one frame waits. Frames processed in between are measured but not sent |
+| Image and detections in sync | They travel together in one `FrameUpdate`; the interface updates the image, metrics and table in one slot |
+| No disk output | `predict(save=False)`; no file is written anywhere in the code |
+| Release in every case | The worker releases the camera in `finally`, after Stop, a read error, a model error or a camera error. A camera that failed to open is released by `open_camera` itself |
+| Stopping and closing | Stop is non-blocking. Closing the window asks the worker to stop and waits up to 3 s. **If the thread is still running after the timeout, it is not destroyed:** the window stays open, explains this, and closes itself when `finished` arrives |
+| Errors | Startup errors (configuration, registry, weights) appear in a dialog and no window opens. Run-time errors appear in the panel with status "Error" |
+
+**Why `QThread.run()` and not a worker object moved to a thread:** the work is one blocking loop.
+Overriding `run()` is the simplest form of this in Qt (KISS). The loop never needs the thread's
+own event loop.
+
+## 6. Performance Measurement
+
+| Value | What it measures | Where |
 |---|---|---|
-| `model.id` | `yolo26n_v1` | `get_model_record` |
-| `model.registry` | `models/model_registry.csv` | `get_model_record` |
-| `inference.confidence` | `auto` (→ 0.422 from the registry) | `resolve_confidence` |
-| `inference.image_size` | 640 | validated only; **not used yet** (no inference) |
-| `inference.device` | `auto` | `resolve_device` |
-| `camera.index` | 0 | `open_camera` (new section) |
-| `camera.flip_horizontal` | `false` | `read_frame` (new section) |
+| Inference latency | `perf_counter` around `model.predict` only. This includes Ultralytics' preprocessing (letterbox), the network and postprocessing (NMS). It is accurate on the GPU because the results are copied to the CPU before `predict` returns, and Ultralytics synchronizes the device in its profiler (checked in its source) | `process_frame` |
+| Frame time | The whole frame in the worker: camera read, inference, conversion and drawing. This is the "total processing time", kept separate from inference | `process_frame` |
+| Processing FPS | Frames completed by the worker per second, including frames that were not displayed | Worker, `FpsMeter` |
+| Display FPS | Frames actually shown per second | Window, `FpsMeter` |
 
-- **Changing the model** requires only `model.id`. The weights path, hash and default confidence come
-  from the registry. This was checked with both registered models (section 6.2).
-- **Weights** are referenced only through the registry, relative to `PROJECT_ROOT`, so the program
-  does not depend on the working directory. The SHA-256 check runs before `YOLO()` is called. This
-  also prevents Ultralytics from trying to download a model whose file is missing.
-- **Comparison with `models/README.md` (required loader behavior):** rules 1 to 4, 6 and 7 are
-  implemented. Rule 4 now states the inclusive range 0 to 1, as the code does (CR-07). Rule 7
-  lists the printed items (CR-08). Rule 5 (image size) has no effect until inference exists.
-- **Startup output** (verified with the real model, without the camera):
+- Latency and frame time are shown as the mean of the last 30 frames, and the FPS values over the
+  last 30 frames, so the numbers do not jump.
+- Each Start creates new meters, and a warm-up inference runs before measuring (LIM-11). The
+  check in section 8.2 shows why this matters: the first inference without warm-up took about
+  1,040 ms, and later ones about 12 ms.
+- **Processing and display FPS differ** when the interface cannot keep up. The worker then drops
+  frames instead of queueing them, so display FPS falls below processing FPS. Similar values
+  suggest that few frames, or none, were skipped, but do not prove it: both are rolling rates over
+  different 30-frame windows, and no counter of skipped frames exists. Frames dropped by the camera
+  driver before `read()` are not visible to either value.
+- With a real camera, frame time includes the time spent waiting for the camera's next frame. The
+  camera's own frame rate (often 30 FPS) can therefore limit processing FPS, even when inference is
+  much faster.
 
-  ```
-  Model: yolo26n_v1
-  Weights: models/yolo26n_v1.pt
-  SHA-256: 07bb6fa04a6e (verified)
-  Confidence: 0.422 - auto (registry val_best_f1_conf)
-  Image size: 640
-  Device: cuda:0
-  Number of classes: 61
-  Camera: 0 | flip horizontal: False
-  ```
+## 7. Configuration and Model Management
 
-## 6. Testing
+`configs/detection.yaml` is the single source of truth: `model.id`, `model.registry`,
+`inference.confidence`, `inference.image_size`, `inference.device`, `camera.index` and
+`camera.flip_horizontal`.
 
-### 6.1 Automated tests (verified)
+- `build_settings` resolves them once into an immutable `DetectionSettings`, which the worker passes
+  to `process_frame`.
+- The desktop panel shows exactly these resolved values.
+- `inference.image_size` is used now: it is passed to `predict` as `imgsz`, and it sets the size of
+  the warm-up image.
+- The rules in `models/README.md` are unchanged and all apply. Rule 5 (image size) now takes effect.
+- Changing the model still requires only `model.id`. Verified at `9036a2c` with both registered
+  models.
+
+## 8. Testing
+
+### 8.1 Automated tests (verified)
 
 Run from the project root: `python -m unittest discover -s tests -v`
 
-**Result after the fixes (2026-12-29): 113 tests, all passed (`OK`), in 0.11-0.16 s.** Many tests
-check several values with `subTest`. In the first review run there were 96 tests: 95 passed and 1
-expected failure, which documented bug CR-01. CR-01 is now fixed, so `@unittest.expectedFailure`
-was removed and the test passes as an ordinary test.
+**Result (2026-12-29, after the readability change): 166 tests, all passed (`OK`), in about
+0.7 s.** The suite was run three times in a row with the same result.
 
-The tests do not need a camera, a GPU or trained weights:
+- The readability change added 9 layout tests in `test_main_window.py` (157 → 166).
+- The single-entry-point change before it went from 180 to 157:
+  - The 23 tests of the removed OpenCV code were deleted with it: 11 window tests in
+    `test_visualizer.py` (`show_frame`, `is_window_open`, `create_window`, `close_windows`) and
+    12 loop tests in `test_pipeline.py` (`run_detection_pipeline`: quit keys, closing with X, window
+    creation, showing the frame, release after errors and Ctrl+C).
+  - The 2 tests of `test_gui.py` moved into `test_main.py`, which now tests the new entry point.
+  - **Checked before the commit:** every deleted test exercised only a removed function. A search
+    finds no remaining use of those functions in `src/`, `tests/` or `main.py`. The behavior that
+    the interface still needs is tested elsewhere: frame processing in `test_pipeline.py`, camera
+    release in `test_detection_worker.py`, startup errors in `test_main.py`.
+  - Count: 41 + 37 + 9 + 1 + 7 + 8 + 10 + 13 + 24 + 7 = 157, plus 9 new layout tests = 166.
+- Before the desktop interface was added, 15 tests in `test_main.py` failed (CR-16), because the loop
+  had moved from `main.py` to `pipeline.py`.
 
-- `cv2.VideoCapture`, every OpenCV GUI call, `torch.cuda` and `YOLO` are mocked;
-- the registry and the weights are small files in a temporary folder, with `PROJECT_ROOT` patched
-  to point there;
-- the loop tests in `test_main.py` mock every function that `main()` calls;
-- `cv2.flip` runs for real, on a small NumPy array.
+No camera, GPU, trained weights or visible window is needed:
+
+- Qt runs on the `offscreen` platform.
+- The camera, `torch.cuda` and YOLO are mocked. The registry and weights
+  are temporary files.
+- **The worker tests run the real `QThread`.** The fake input produces numbered frames: the pixel
+  value and the detection name carry the same number. This shows that every image arrives with its
+  own detections.
 
 | File | Tests | What is covered |
 |---|---|---|
-| `test_config_loader.py` | 41 | The three original tests, kept with an updated fixture; structure and missing sections; every field's valid, invalid and boundary values (bool, NaN, strings, quoted and unquoted device); `is_valid_confidence`, including 0 and 1 inclusive; message content (setting name and value); `load_config(path)` with temporary files (valid, empty, list, syntax error, missing file, string path); the default path; the real `detection.yaml` |
-| `test_model_loader.py` | 37 | Registry: found, missing ID (message lists the available IDs), duplicate ID (message gives the count), empty, case, spaces, missing file, missing column, BOM; dynamic switching by `model.id` only; weights: valid, missing, directory, SHA-256 mismatch (both hashes in the message), empty hash, uppercase hash; confidence: auto, manual, int, boundaries 0 and 1, out of range, invalid registry values (empty, text, out of range, NaN, inf) with a clear message; device: auto with and without GPU, cpu, index, no CUDA, index out of range; `load_model` with mocked YOLO: returned record, no load after a hash mismatch; the real registry (CSV only) |
-| `test_camera.py` | 9 | Open success and failure (released, error names the index); read without flip, with flip (mirror check), double flip; failed read raises and does not flip |
-| `test_visualizer.py` | 11 | `imshow` and `waitKey` arguments; key codes (q, Q, Esc, no key = 255, extended codes); window visible, closed (0 or -1), destroyed (`cv2.error`); window size from color and grayscale frames; `destroyAllWindows` |
-| `test_main.py` | 15 | Quitting with q, Q, Esc and X; other keys keep the loop running; window created once from the first frame; camera settings come from the config; release and close after a read error, a first-frame error and Ctrl+C; startup order (model before camera); startup summary with auto and manual confidence, printed before the camera opens, and with only the short hash; the model is not called in the loop |
+| `test_config_loader.py` | 41 | Unchanged (validation, messages, `load_config(path)`, the real config) |
+| `test_model_loader.py` | 37 | Unchanged (registry, SHA-256, confidence, device, `load_model`, the real registry) |
+| `test_camera.py` | 9 | Unchanged |
+| `test_visualizer.py` | 1 | `draw_detections` (the OpenCV window tests were removed with the window) |
+| `test_detector.py` | 7 (new) | `predict` arguments, including `save=False`; `to_detections`: names, rounding, types, order, empty result, repeated class; `Detection` is immutable |
+| `test_pipeline.py` | 8 (new) | `build_settings`; `DetectionSettings` is immutable; `process_frame`: outputs, settings passed on, **inference time separate from frame time** (fake clock: 25 ms and 50 ms), errors before and during detection; warm-up image |
+| `test_performance.py` | 10 (new) | FPS: fewer than two frames, constant rate, sliding window, equal timestamps, reset; rolling average: mean, window, reset |
+| `test_detection_worker.py` | 13 (new) | **Real thread:** work runs off the main thread; clean stop; camera opened once and released once; status order; warm-up before camera; image and detections from the same frame; metrics; **at most one frame waits** (30+ frames processed, 1 sent without acknowledgement); acknowledgement releases the next frame; stop before start. Errors: camera open failure (nothing to release), read failure while running (camera released, thread ends by itself), warm-up failure (camera never opened). `to_qimage`: size, BGR order, own copy of the pixels, non-contiguous input |
+| `test_main_window.py` | 33 (new) | Initial state and model information; resizing; **layout:** panel opens at 440 px, splitter drag changes it, limits 360–720 px, panels cannot collapse, extra width goes to the video, the video keeps its aspect ratio after each drag, metric values at least 10 px larger than body text, table row height and no grid, tooltip with the full name; start creates and starts exactly one worker; a second Start is ignored; status from the worker; Stop (non-blocking, "Stopping" kept until `finished`, buttons); restart reuses the same model; errors shown and cleared; frame updates the view, metrics and table; table shrinks; display FPS measured in the window; reset on Start; a late frame after `finished` is ignored; closing with no worker and while running; **close timeout: the running thread is kept, the window stays open and closes when `finished` arrives**; aspect ratio of the video view; **integration with the real worker thread** (Start → Running → table → Stop → camera released; closing while running releases the camera) |
+| `test_main.py` | 7 (rewritten) | The entry point: model loaded once and the window shown; the window receives the model and the resolved settings; startup summary (auto and manual confidence) printed before the window is created; a model or configuration error shows a dialog, returns 1 and opens no window |
 
-The original test `test_valid_config` **failed before this review**. Its fixture had no `camera`
-section, which `validate_config` has required since the camera settings were added. Only the
-fixture was changed, now shared through `tests/helpers.py`. The three test names and their intent
-are unchanged.
+### 8.2 Checks with the real model and a synthetic camera (verified)
 
-### 6.2 Manual checks run during the review (verified)
-
-Read-only. No camera, no window, no inference.
+These checks used the real `yolo26n_v1` on `cuda:0`, the real `DetectionWorker` thread and the real
+`MainWindow` (offscreen). The camera was replaced by synthetic noise frames of 640 × 480. **No
+dataset image was used, and the test split was not touched.**
 
 | Check | Result |
 |---|---|
-| `load_config()` on the real `detection.yaml` | Valid; camera `{index: 0, flip_horizontal: false}` |
-| `resolve_device` with `device: auto` | `cuda:0` (RTX 3050 Ti) |
-| `load_model` with `model.id: yolo26n_v1` | Hash OK, confidence 0.422, parameters on `cuda:0`, 61 classes |
-| `load_model` with `model.id: yolo26s_v1` (in memory, file unchanged) | Hash OK, confidence 0.361, parameters on `cuda:0`, 61 classes |
-| After the fixes: `print_startup_summary` with the real `yolo26n_v1` | Output as in section 5 |
-| After the fixes: real error messages | `Model ID not found in model_registry.csv: 'YOLO26n_v1' (available: yolo26n_v1, yolo26s_v1)`; `Invalid inference.device: 0 (expected 'auto', 'cpu' or a quoted GPU index such as '0')`; empty registry confidence → message asking to set `inference.confidence` |
-| Ultralytics 8.4.244 source, `BasePredictor.setup_model` | Builds `AutoBackend(device=self.args.device)`; with no device given, the GPU is preferred (CR-03) |
+| `process_frame`, first frame without warm-up | Output 480 × 640 × 3, 0 detections (noise), inference 1,040 ms (warm-up cost) |
+| Window with real worker, 4 s run | Status Running / camera Open; processing FPS 57.0, display FPS 56.7, inference 11.8 ms, frame time 17.3 ms |
+| Stop | Status Stopped / camera Closed; 224 frames read; camera released once; thread finished |
+| `to_detections` and `draw_detections` on a real Ultralytics `Results` with 2 boxes | Correct names, confidences and rounded boxes, highest confidence first; boxes drawn |
 
-### 6.3 Not verified yet (needs a manual run of `python main.py`)
+**Startup of `python main.py` (after the single-entry-point change):** the real configuration and
+`yolo26n_v1` were loaded on `cuda:0`, the summary was printed, and `MainWindow` was shown (offscreen)
+and closed after 1 s with exit code 0. Detection was not started, so the camera was not opened.
 
-The reviewer did not open the camera or show a window. These behaviors are covered only by mocked
-tests and still need a manual check on the real camera:
+**Readability change:** the window was rendered offscreen with the system fonts and simulated
+values, and the screenshot was checked: panel at 440 px, the four tiles readable, about five table
+rows at 1280 × 760, and a 4:3 frame with bars above and below, not stretched. Offscreen rendering
+uses another font than the real Windows window, so the exact look is part of the manual check.
 
-- The camera opens at index 0 and frames are shown at the expected size and speed.
-- `flip_horizontal: true` corrects a mirrored image.
-- Q, Esc and the X button close the program, and the camera is released (its light turns off).
-- The quit key with a Hebrew keyboard layout (CR-12).
-- Behavior when the camera is unplugged during the loop (CR-11).
+The speed values come from noise frames and a synthetic camera, which does not wait for real
+frames, so **they are not a benchmark**. With a real camera, FPS is limited by the camera's frame
+rate. The earlier measurement (22.6 ms, notebook 04, 9.1) used a different protocol.
 
-## 7. Code Review Findings
+### 8.3 Manual camera tests by the user (reported, not measured here)
 
-Severity: **High** = wrong results or a crash in normal use; **Medium** = fails in a realistic but
-less common case; **Low** = clarity, maintainability or small mismatches. Type: **Bug**,
-**Improvement**, **Future** (relevant when the next capabilities are built). No system code was
-changed during the review. CR-01 and CR-05 to CR-10 were then fixed with the user's approval;
-the **Status** column shows this.
+- Before the desktop interface: detection works, but there are false positives and missed
+  components in real conditions (CR-21).
+- **After the single-entry-point change (2026-12-29):** the user ran `python main.py` with the real
+  camera and `yolo26n_v1`, and reported that the system works.
 
-### 7.1 Bugs
+**First real-time measurement, read from the panel by the user:**
 
-| ID | Severity | Location | Finding | Evidence | Fix | Status |
+| Model | Device | Confidence | Processing FPS | Display FPS | Inference latency | Frame time |
 |---|---|---|---|---|---|---|
-| CR-01 | Medium | `model_loader.get_model_record` | A registry saved by Excel as "CSV UTF-8" begins with a BOM. The first header is then read as `\ufeffmodel_id`, and the lookup fails with `KeyError: 'model_id'` before it reaches the clear "exactly one model" error | `test_registry_saved_with_bom` (was an expected failure); reproduced directly | The registry is opened with `encoding="utf-8-sig"`, which also reads plain UTF-8 | **Fixed**; test passes without `expectedFailure` |
-| CR-02 | Medium (test) | `tests/test_config_loader.py` | The original `test_valid_config` failed: its fixture had no `camera` section | Failed before the review; passes after the fixture update | Fixture updated (test file only) | **Fixed** |
+| `yolo26n_v1` | `cuda:0` | 0.422 | 29.8 | 29.9 | 14.5 ms | 33.2 ms |
 
-### 7.2 Improvements
+What these values suggest (interpretations, **not proven**):
 
-| ID | Severity | Location | Finding | Suggestion / fix | Status |
-|---|---|---|---|---|---|
-| CR-04 | Low | `validate_inference_config` | `device: 0` written without quotes in YAML is an int and is rejected, although `0` is the natural way to write it. The comment in the YAML file shows `"0"` with quotes | Accept a non-negative int | Open. The message now explains that the GPU index must be quoted (CR-05) |
-| CR-05 | Low | all validators, `get_model_record` | Error messages did not show the invalid value. `get_model_record` gave the same message for a missing and a duplicate ID and did not list the available IDs | Every validation message names the setting, the value and what is expected. Separate messages for a missing ID (with the available IDs) and a duplicate (with the count). The SHA-256 mismatch shows both hashes, and the device errors give the GPU count | **Fixed** |
-| CR-06 | Low | `resolve_confidence` | `auto` with an empty `val_best_f1_conf` stopped with Python's message `could not convert string to float: ''` | One message for an empty, text or out-of-range registry value. It names the model and the cell and asks to set `inference.confidence` to a number | **Fixed** |
-| CR-07 | Low | `validate_inference_config`, `resolve_confidence`, `models/README.md` | The code accepted 0 and 1, while the README said 0 < confidence < 1 | One rule, 0 to 1 inclusive, defined once in `is_valid_confidence` and used for the config value and the registry value. README rule 4 was updated. The YAML comment ("between 0 and 1") was left unchanged, because the config file is outside this change | **Fixed** |
-| CR-08 | Low | `main.py` | The startup output lacked the weights path, a short hash, the source of the confidence and the image size (README rule 7) | `print_startup_summary` prints all of them, plus the camera settings. `load_model` also returns the registry record, so the registry is not read twice | **Fixed** |
-| CR-09 | Low | `main.py` lines 3-6, several files | The visualizer functions were imported three times (DRY), and there were runs of empty lines | One import statement; empty runs removed (at most two blank lines between functions) | **Fixed** |
-| CR-10 | Low | `config_loader` | `load_config()` took no path, so tests had to patch the module constant | `load_config(config_path=CONFIG_PATH)`; the default behavior is unchanged. `PROJECT_ROOT` stays in `config_loader` (YAGNI) | **Fixed** |
-| CR-11 | Low | `camera.read_frame`, `main` | One failed read ends the program with a traceback. Some webcams return empty frames for a moment after opening, or on a USB hiccup (not observed with this camera) | Decide the policy after the manual test: for example allow a few consecutive failures, or print one clear message | Open |
-| CR-12 | Low | `main.py` quit keys | `waitKey` returns the typed character. With a Hebrew keyboard layout the Q key types `/`, so only Esc and X close the window (expected OpenCV behavior; not tested on this machine) | Mention it in the on-screen help, or also accept `/` | Open |
-| CR-13 | Low | `main.py` | Startup errors (config, hash, camera) are shown as full tracebacks | Optional: catch the known error types in `if __name__ == "__main__"` and print one line | Open |
-| CR-14 | Low | `visualizer.close_windows` | On some OpenCV GUI backends a window closes only after one more `waitKey` call following `destroyAllWindows` (not observed; Windows backend) | Add `cv2.waitKey(1)` only if a window stays open in the manual test | Open |
-| CR-15 | Nit | `src/detector.py` | Empty file (placeholder) | Fine as a marker; fill it in the next stage | Open |
+- **The camera is the likely bottleneck, not the model (estimated).** A frame time of 33.2 ms is
+  about 1 / 30 s, a common camera rate, and inference takes only 14.5 ms of it. The rest is probably
+  waiting for the camera's next frame (section 6). This was not measured: the time of
+  `camera.read()` is not recorded separately, and the camera's actual frame rate was not checked.
+- **Few or no frames seem to be skipped by the interface (not proven).** Display FPS (29.9) and
+  processing FPS (29.8) are close. Both are rolling rates over different 30-frame windows, and the
+  worker has no counter of frames it did not send, so similar values do not prove that no frame
+  was skipped. Frames dropped by the camera driver are not visible here at all.
+- **Above the MVP target** of 10 FPS (notebook 01), in this one reading.
 
-### 7.3 Future (when inference is connected)
+**Limitations of this measurement:**
 
-| ID | Severity | Finding | Recommendation |
+- It is one reading at one moment, in one session and one scene, as the user noted, so it is not
+  a benchmark.
+- The panel shows means over the last 30 frames, about 1 s. There is no spread, P95, longer run or
+  repetition.
+- It is limited by a camera of about 30 FPS, so it says nothing about the model's maximum speed.
+- It used a different protocol from the latency measurement in notebook 04, section 9.1
+  (22.6 ms), so the two numbers are not directly comparable.
+- It was taken before the readability change. That change does not touch detection or
+  measurement, and is not expected to change these values (not verified).
+
+### 8.4 Manual checks of the desktop interface
+
+The user reported that the system works with the real camera (section 8.3). The items below were
+not reported one by one, and items 10 to 12 are new with the readability change.
+
+1. `python main.py` opens the window and prints the startup summary in the console; model information shows `yolo26n_v1`, `cuda:0`, `0.422`,
+   `640 px`.
+2. Start: status goes through Warming up → Opening camera → Running and the camera shows Open.
+   Boxes, names and confidences appear, and the table matches the boxes in the same frame.
+3. The window stays responsive while running: drag it, resize it, maximize it. The video keeps its
+   aspect ratio and is not distorted.
+4. Processing FPS, display FPS, inference latency and frame time are plausible. Display FPS is
+   close to processing FPS.
+5. Stop: status Stopped, camera Closed, the **camera light turns off**, and Start works again.
+   Repeat Start / Stop several times quickly; the camera must never be opened twice.
+6. Close the window while running: it closes and the camera light turns off.
+7. Unplug the camera while running: an error is shown in the panel, status Error, and the window
+   does not freeze.
+8. Start with the camera in use by another program: a clear error, status Error.
+9. Optional: `device: cpu` in the config gives slower values, and the interface stays responsive.
+10. Drag the splitter handle: the panel width changes between its limits, the video follows, and
+    the image keeps its proportions.
+11. The text, the four metric tiles and the table are easy to read at the normal viewing distance.
+12. A small window (for example 900 × 600): the panel scrolls, and nothing is cut off.
+
+## 9. Code Review Findings
+
+Severity: **High**, **Medium**, **Low**, **Nit**, **Info**. Earlier IDs are kept. Findings
+CR-01 to CR-15 come from the infrastructure review; CR-16 to CR-21 from the review of
+`detector.py` and `pipeline.py`.
+
+| ID | Severity | Finding | Status |
 |---|---|---|---|
-| CR-03 | High (once inference is added) | `model.to(device)` does not set the device for prediction. `BasePredictor.setup_model` builds its backend with `device=self.args.device` (checked in the Ultralytics 8.4.244 source), and with no device given it prefers the GPU. `device: cpu` would then be ignored. The same applies to `conf` and `imgsz`, which `predict` does not read from the loader | Pass `conf=confidence`, `imgsz=image_size` and `device=device` to every `predict`/`track` call. Add a test that checks these arguments |
-| F-01 | - | `load_model` now returns a 4-tuple (model, record, confidence, device). Inference will also need `image_size` | If one more value is needed, replace the tuple with a small dataclass (for example `LoadedModel`) |
-| F-02 | - | The number of classes is printed but not checked | Optional: check that `len(model.names)` is 61 and that the names match `data.yaml` |
-| F-03 | - | Speed in the loop is not measured | Show FPS on the frame; LIM-07 and FE-11 need it on the target device |
+| CR-01 | Medium | Registry saved with a BOM failed with `KeyError` | Fixed (`9036a2c`): `utf-8-sig` |
+| CR-02 | Medium (test) | Outdated test fixture without `camera` | Fixed (`9036a2c`) |
+| CR-03 | High | `model.to(device)` alone does not set the prediction device; `conf` and `imgsz` must be passed | **Fixed** by the user's `detect_components`: `conf`, `imgsz`, `device` passed to every `predict`; covered by `test_detector.py` |
+| CR-04 | Low | `device: 0` without quotes is rejected | Open (the message explains the quotes) |
+| CR-05 to CR-10 | Low | Error messages, registry confidence message, confidence range, startup summary, duplicate imports, `load_config(path)` | Fixed (`9036a2c`) |
+| CR-11 | Low | One failed camera read ends the run | Open. In the desktop interface it now ends with status Error and a message, without a traceback |
+| CR-12 | Low | With a Hebrew keyboard layout, Q types `/` in the OpenCV window | Resolved: the OpenCV window was removed; the interface uses buttons |
+| CR-13 | Low | Startup errors as tracebacks in `main.py` | **Fixed:** `main.py` shows them in a dialog (`test_main.py`) |
+| CR-14 | Low | `destroyAllWindows` may need one more `waitKey` on some backends | Resolved: the OpenCV window was removed |
+| CR-15 | Nit | Empty `detector.py` | Resolved: implemented by the user |
+| CR-16 | High (tests) | 15 tests in `test_main.py` failed after the loop moved to `pipeline.py`; no tests for `detector.py`, `pipeline.py`, `draw_detections` | **Fixed:** loop tests moved to `test_pipeline.py`, new tests for all three |
+| CR-17 | Medium | `run_detection_pipeline` mixed camera, inference, drawing, display and keys, so the desktop interface could not reuse it | **Fixed:** `process_frame` is the shared per-frame logic |
+| CR-18 | Medium | The interface would have depended on Ultralytics `Results` | **Fixed:** `Detection` dataclass and `to_detections` |
+| CR-19 | Low | `run_detection_pipeline(config, model, confidence, device)` mixed the raw config with resolved values | **Fixed:** `DetectionSettings`, built once by `build_settings` |
+| CR-20 | Nit | `visualizer.py`: trailing spaces, no blank line after the docstring | **Fixed** |
+| CR-21 | Info | False positives and misses with the real camera | Open, not a code defect. Likely causes: preliminary threshold 0.422 (FE-01); **LIM-05**, where the training images were stretched to 640 × 640 while camera frames are letterboxed at inference (confirmed in the Ultralytics predictor); new conditions (LIM-06); 15 weak classes. To be investigated with real kit photos, not tuned by eye |
+| F-01 | - | `load_model` returns a 4-tuple | Unchanged (no new value needed; `DetectionSettings` holds the resolved values) |
+| F-02 | - | Number of classes not checked | Open |
+| F-03 | - | Speed in the loop not measured | **Fixed** in the desktop interface (section 6) |
 
-### 7.4 Design assessment
+**Design assessment of this change**
 
-- **Separation of responsibilities (SRP):** clear. Each module has one concern: configuration,
-  model, camera or display. `main.py` only wires them together. `model_loader` has four small
-  steps, but they all serve "which verified model runs, and how". Splitting it now would add files
-  without benefit.
-- **KISS / YAGNI:** good. There are plain functions, no classes and no framework. The empty
-  `detector.py` is the only speculative element.
-- **DRY:** the duplicate imports in `main.py` (CR-09) were the only repetition and are removed. The
-  confidence range is defined once (`is_valid_confidence`) and applied to both the config value and
-  the registry value.
-- **Error handling:** fail-fast everywhere, with the right exception types and no silent fallback,
-  as `models/README.md` requires. After CR-05 and CR-06, each message names the setting and shows
-  the value.
-- **Resources:** the camera is released when opening fails and in `finally` (also on Ctrl+C), and
-  windows are closed in `finally`. The camera opens only after the model loaded successfully.
-- **Type checks:** `type(x) is int` and `type(x) in (int, float)` correctly reject YAML booleans
-  (`true` is an `int` in Python).
+- **SRP:** each piece has one job.
+  - The camera reads, the detector predicts and converts, and the visualizer draws.
+  - The pipeline combines them for one frame, and the performance module only measures.
+  - The worker runs the loop in a thread, and the window only displays.
+- **DRY:** one `process_frame`, one `build_settings` and one entry point, `main.py`.
+- **KISS / YAGNI:** plain functions and dataclasses; one `QThread` subclass; no second interface
+  to maintain. There is no framework,
+  no plugin system and no configurable layout.
+- **Dependency inversion:** the dependency points from the interface to the core. `src/` outside
+  `src/ui/` does not import Qt, and the tests use this: the pipeline is tested without Qt.
 
-## 8. Limitations and Next Tasks
+## 10. Limitations and Next Tasks
 
-**Limitations of the current stage**
+**Limitations**
 
-- **YOLO inference is not connected to the video loop.** No detection, boxes or labels are shown.
-- `inference.image_size` is validated but not used.
-- The camera, the window and the quit paths are verified only with mocks (section 6.3).
-- The confidence threshold 0.422 is still preliminary until camera tests (FE-01).
-- The program has no command-line options; the config path is fixed.
+- False positives and misses in real conditions (CR-21); the threshold is still preliminary (FE-01).
+- The interface works with the real camera (user report). Only one point-in-time speed reading
+  exists (section 8.3); a repeated measurement over a longer run is not done yet. The
+  readability change has been checked offscreen only.
+- A camera read that blocks forever (for example a driver that hangs) keeps the thread running.
+  The window then stays open until the read returns; it does not destroy the thread.
+- The OpenCV camera buffer can add delay when processing is slower than the camera (not observed;
+  depends on the backend).
+- On Linux, `opencv-python` and PySide6 ship separate Qt plugins that can conflict. This does not
+  apply on Windows (the current machine).
 
-**Next tasks (suggested order)**
+**Next tasks**
 
-1. Manual run of `python main.py`: the checks in section 6.3.
-2. Open review findings, to be decided during further development: CR-04 (unquoted GPU index),
-   CR-11 to CR-15, and CR-03 together with inference.
-3. Implement `detector.py`: inference per frame, with `conf`, `imgsz` and `device` passed explicitly
-   (CR-03), and boxes drawn by the visualizer.
-4. Measure FPS in the loop (F-03) and tune the confidence threshold on real camera frames (FE-01).
-5. Add tests for the detector with a mocked model, following the pattern in `test_model_loader.py`.
+1. Manual check of the readability change (section 8.4, items 10 to 12).
+2. Collect real photos of the kit components and analyze CR-21 with them (FE-01, FE-03, LIM-05).
+3. Open findings: CR-04, CR-11, F-02.
